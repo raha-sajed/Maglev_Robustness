@@ -1,0 +1,12 @@
+*.asv
+*.slxc
+*.mat
+*.mex*
+*.p
+*.mlapp
+*.mlappproj
+slprj/
+SimulationCache/
+.DS_Store
+.AppleDouble
+.LSOverride

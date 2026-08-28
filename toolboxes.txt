@@ -1,0 +1,5 @@
+Simulink: Installed\
+Control System Toolbox: Installed\
+Fuzzy Logic Toolbox: Installed \
+Optimization Toolbox: Installed\
+MATLAB App Designer: Available
