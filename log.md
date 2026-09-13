@@ -261,3 +261,26 @@ The closed-loop response became stable with:
 A second PID design based on manual pole placement was also tested with desired poles [-20, -30, -40]. After correcting the sign convention, the resulting controller placed the closed-loop poles exactly at the desired locations. However, the step response showed a high overshoot of 91.15 %, making it less suitable as the baseline PID controller.
 
 Therefore, the pidtune-based PID controller with BW = 200 rad/s and PM = 75 degrees was selected as the preferred linear PID baseline. The next step is to test this PID controller on the nonlinear Maglev model and evaluate its performance under actuator saturation, parameter uncertainty, disturbance, and measurement noise.
+#### Nonlinear Simulink Results
+
+**Controller gains:** Kp = -178.99, Ki = -2356.45, Kd = -3.3989
+**Reference:** x_ref = 8 mm, Initial: x(0) = 9 mm
+**Saturation:** [0, 2] A
+
+**Performance Metrics:**
+| Metric | Value |
+|:---|:---:|
+| Steady-state error | 0% |
+| Undershoot (correct direction) | 15% |
+| Reverse overshoot | 155% (significant!) |
+| Settling time (2% band) | 0.15 s |
+| Time to first minimum | 0.008 s |
+| Time to reverse peak | 0.04 s |
+
+**Key finding:** PID stabilizes the nonlinear system with zero steady-state error,
+but exhibits significant INVERSE RESPONSE (reverse overshoot of 155%) due to:
+1. Large negative Kd causing over-aggressive initial control
+2. Nonlinear 1/x² force dynamics amplifying near the magnet
+3. Slow zero at -5.24 from PID structure
+
+This limitation motivates the use of LQR and SMC in subsequent phases.
