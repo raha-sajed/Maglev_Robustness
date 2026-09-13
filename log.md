@@ -240,7 +240,24 @@ B = [ 0 ]
 8. Su, X., et al. (2023). Fuzzy adaptive terminal sliding mode control based on recurrent neural network compensation for a maglev system. *Engineering Applications of Artificial Intelligence*.
 
 ---
+### Phase 3.1: PID Controller Design for Linearized Model
 
-*End of Project Log — to be updated as work progresses.*
+A PID controller was designed for the linearized Maglev system as a classical baseline controller. Since the open-loop system contains an unstable pole at +49.52 rad/s, conventional tuning methods such as Ziegler-Nichols are not directly applicable.
 
-this is my project log can you help me continue?
+An initial pidtune design with a target bandwidth of 50 rad/s failed to stabilize the system. The result showed infinite peak response and undefined time-domain performance metrics. This confirmed that the selected bandwidth was too close to the unstable pole of the plant.
+
+The design was then revised using a higher target bandwidth of 200 rad/s and a desired phase margin of 75 degrees. The resulting PID gains were:
+
+- Kp = -178.9900
+- Ki = -2356.4477
+- Kd = -3.3989
+
+The closed-loop response became stable with:
+
+- Rise time = 0.0066 s
+- Settling time = 0.1312 s
+- Overshoot = 31.81 %
+
+A second PID design based on manual pole placement was also tested with desired poles [-20, -30, -40]. After correcting the sign convention, the resulting controller placed the closed-loop poles exactly at the desired locations. However, the step response showed a high overshoot of 91.15 %, making it less suitable as the baseline PID controller.
+
+Therefore, the pidtune-based PID controller with BW = 200 rad/s and PM = 75 degrees was selected as the preferred linear PID baseline. The next step is to test this PID controller on the nonlinear Maglev model and evaluate its performance under actuator saturation, parameter uncertainty, disturbance, and measurement noise.
