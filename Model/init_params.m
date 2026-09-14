@@ -2,28 +2,38 @@
 %
 % Reference: Based on a typical laboratory Maglev setup (e.g., GML1001)
 % These values are used for simulation and controller design.
+%
+% Defines all Maglev parameters as individual workspace variables
+% so that Simulink blocks can reference them directly by name.
 
-% Clear workspace
 clear; clc;
 
 % --- Physical Parameters ---
-params.m = 0.1;        % Mass of the levitated ball (kg)
-params.g = 9.81;       % Gravitational acceleration (m/s^2)
-params.k = 6.146e-4;   % Electromagnetic force constant (N*m^2/A^2)
+m = 0.1;                % kg
+g = 9.81;               % m/s^2
+k = 6.146e-4;           % N*m^2/A^2
 
 % --- Nominal Operating Point ---
-% Desired air gap (equilibrium position)
-x0 = 0.008;            % 8 mm
-i0 = sqrt(params.m * params.g * x0^2 / params.k);  % Equilibrium current (A)
+x0 = 0.008;             % m
+i0 = sqrt(m * g * x0^2 / k);   % A
 
-% Store in params structure for convenience
+% --- PID Gains (Method 1: pidtune) ---
+Kp = -178.9900;
+Ki = -2356.4477;
+Kd = -3.3989;
+
+% --- Simulation Settings ---
+x_ref = 0.008;          % reference position (m)
+x_init = 0.009;         % initial position (m)
+i_max = 2;              % saturation upper limit (A)
+i_min = 0;              % saturation lower limit (A)
+t_end = 2;              % simulation stop time (s)
+
+% --- Also keep params struct for backward compatibility with scripts ---
+params.m = m;
+params.g = g;
+params.k = k;
 params.x0 = x0;
 params.i0 = i0;
 
-% Display values
-fprintf('System Parameters:\n');
-fprintf('  m  = %.4f kg\n', params.m);
-fprintf('  g  = %.2f m/s^2\n', params.g);
-fprintf('  k  = %.4e N*m^2/A^2\n', params.k);
-fprintf('  x0 = %.4f m (%.1f mm)\n', x0, x0*1000);
-fprintf('  i0 = %.4f A\n', i0);
+fprintf('All parameters loaded into workspace.\n');
