@@ -4,8 +4,21 @@
 clear;
 clc;
 
-run('init_params.m');
+%% Resolve project paths
+this_file = mfilename('fullpath');
+pid_folder = fileparts(this_file);
+controllers_folder = fileparts(pid_folder);
+project_root = fileparts(controllers_folder);
 
+model_folder = fullfile(project_root, 'Model');
+init_file = fullfile(model_folder, 'init_params.m');
+
+if ~isfile(init_file)
+    error('init_params.m not found at:\n%s', init_file);
+end
+
+%% Load plant parameters
+run(init_file);
 %% Linearized plant
 A = [0, 1;
      2*params.g/params.x0, 0];
@@ -111,11 +124,13 @@ pid_final.actual_phase_margin = PM;
 pid_final.actual_gain_margin = GM;
 
 %% Save final controller
-save('pid_final.mat', ...
+pid_final_file = fullfile(pid_folder, 'pid_final.mat');
+
+save(pid_final_file, ...
     'pid_final', ...
     'Kp', 'Ki', 'Kd', 'N_pid', 'Kb', ...
     'current_min', 'current_max', ...
     'delta_i_min', 'delta_i_max', ...
     'Tf_final');
 
-fprintf('Final PID saved to pid_final.mat\n');
+fprintf('Final PID saved to:\n%s\n', pid_final_file);
