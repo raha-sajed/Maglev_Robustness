@@ -1,5 +1,5 @@
 %% design_pid_candidate.m
-% Candidate PID tuning for nonlinear Maglev validation
+% Filtered PID candidate for nonlinear Maglev model
 
 clear;
 clc;
@@ -18,13 +18,15 @@ D = 0;
 sys = ss(A, B, C, D);
 
 %% Tuning targets
-target_BW = 120;
-target_PM = 85;
+target_BW = 150;   % rad/s
+target_PM = 80;    % degrees
 
 opts = pidtuneOptions('PhaseMargin', target_PM);
-[C_pid, info] = pidtune(sys, 'PID', target_BW, opts);
 
-%% Extract all controller parameters
+% Use PIDF, not PID, to design derivative filter
+[C_pid, info] = pidtune(sys, 'PIDF', target_BW, opts);
+
+%% Extract controller parameters
 Kp = C_pid.Kp;
 Ki = C_pid.Ki;
 Kd = C_pid.Kd;
@@ -33,31 +35,56 @@ Tf = C_pid.Tf;
 if Tf > 0
     N_pid = 1/Tf;
 else
-    N_pid = 100;
+    N_pid = NaN;
 end
 
-fprintf('\n===== Candidate PID =====\n');
-fprintf('Target BW = %.2f rad/s\n', target_BW);
-fprintf('Target PM = %.2f deg\n', target_PM);
-fprintf('Kp = %.6f\n', Kp);
-fprintf('Ki = %.6f\n', Ki);
-fprintf('Kd = %.6f\n', Kd);
-fprintf('Tf = %.8f s\n', Tf);
-fprintf('N  = %.4f\n', N_pid);
-fprintf('Achieved crossover = %.2f rad/s\n', ...
-    info.CrossoverFrequency);
-fprintf('Achieved PM = %.2f deg\n', info.PhaseMargin);
-
-%% Check linear closed-loop stability
+%% Closed-loop verification
 sys_cl = feedback(C_pid*sys, 1);
 closed_loop_poles = pole(sys_cl);
+stable_linear = isstable(sys_cl);
+valid_PM = isfinite(info.PhaseMargin);
 
-disp('Closed-loop poles:');
+%% Display results
+fprintf('\n===== Filtered PID Candidate =====\n');
+fprintf('Target BW = %.2f rad/s\n', target_BW);
+fprintf('Target PM = %.2f deg\n', target_PM);
+
+fprintf('\nController parameters:\n');
+fprintf('Kp = %.8f\n', Kp);
+fprintf('Ki = %.8f\n', Ki);
+fprintf('Kd = %.8f\n', Kd);
+fprintf('Tf = %.10f s\n', Tf);
+fprintf('N  = %.4f rad/s\n', N_pid);
+
+fprintf('\nTuning results:\n');
+fprintf('Achieved crossover = %.4f rad/s\n', ...
+    info.CrossoverFrequency);
+fprintf('Achieved PM = %.4f deg\n', ...
+    info.PhaseMargin);
+
+fprintf('\nClosed-loop poles:\n');
 disp(closed_loop_poles);
 
-if all(real(closed_loop_poles) < 0)
-    fprintf('Linear closed loop is stable.\n');
-else
-    warning('Linear closed loop is unstable.');
-end
+%% Accept or reject candidate
+if stable_linear && valid_PM
+    fprintf('RESULT: Candidate is linearly stable and valid.\n');
 
+    save('pid_candidate.mat', ...
+        'Kp', 'Ki', 'Kd', 'Tf', 'N_pid', ...
+        'target_BW', 'target_PM', ...
+        'closed_loop_poles');
+
+    fprintf('Candidate saved to pid_candidate.mat\n');
+else
+    fprintf('RESULT: Candidate REJECTED.\n');
+
+    if ~stable_linear
+        fprintf('- Closed-loop system is unstable.\n');
+    end
+
+    if ~valid_PM
+        fprintf('- Achieved phase margin is undefined.\n');
+    end
+
+    warning('PID candidate was not saved.');
+end
