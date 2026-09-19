@@ -49,6 +49,25 @@ rise_time = info_x.RiseTime;
 i_max = max(i);
 i_min = min(i);
 
+x_max = max(x);
+x_min = min(x);
+
+initial_upper_excursion = max(0, x_max - x(1));
+undershoot_below_ref = max(0, x_ref - x_min);
+
+fprintf('\n--- Position limits ---\n');
+fprintf('Maximum position:       %.6f m (%.4f mm)\n', ...
+    x_max, x_max*1000);
+
+fprintf('Minimum position:       %.6f m (%.4f mm)\n', ...
+    x_min, x_min*1000);
+
+fprintf('Excursion above initial: %.6e m (%.4f mm)\n', ...
+    initial_upper_excursion, initial_upper_excursion*1000);
+
+fprintf('Excursion below target:  %.6e m (%.4f mm)\n', ...
+    undershoot_below_ref, undershoot_below_ref*1000);
+
 %% Display results
 fprintf('\n===== Nonlinear PID Performance =====\n');
 fprintf('Initial position:      %.6f m  (%.3f mm)\n', x_initial, x_initial*1000);
