@@ -287,3 +287,39 @@ Results:
 
 Conclusion:
 The nonlinear simulation confirms that the PID controller can stabilize the Maglev system around the operating point. However, the transient response shows large overshoot and the control current reaches the lower saturation limit. Therefore, PID is acceptable as a baseline controller, but more advanced controllers are expected to improve transient performance and robustness.
+
+# PID Controller
+
+## Final nominal gains
+
+- Kp = -67.05852956
+- Ki = -408.99465046
+- Kd = -2.68710611
+- N = 1000
+- Anti-windup: Back-calculation
+- Kb = 20
+- Current limits: 0–1 A
+
+## Nominal simulation
+
+- Initial position: 9 mm
+- Reference: 8 mm
+- Initial velocity: 0 m/s
+
+## Results
+
+- Rise time: 0.010724 s
+- Settling time: 0.731806 s
+- Overshoot: 9.85 %
+- Steady-state error: 0.000078 mm
+- Minimum position: 7.9015 mm
+- Maximum position: 9.0000 mm
+- Maximum current: 1.0000 A
+- Minimum current: 0.087763 A
+- Steady-state current: 0.320300 A
+
+## Notes
+
+The actuator reaches the upper current limit briefly at the
+beginning of the response. The controller then exits saturation
+and stabilizes the nonlinear plant.
