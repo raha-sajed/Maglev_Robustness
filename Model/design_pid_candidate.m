@@ -37,7 +37,27 @@ if Tf > 0
 else
     N_pid = NaN;
 end
+%% Initial conditions
 
+x_pos_init = 0.009;     % Initial position, scalar
+v_init     = 0;         % Initial velocity, scalar
+
+% Plant state vector
+state_init = [x_pos_init; v_init];
+
+% Initial scalar tracking error
+e_init = params.x0 - x_pos_init;
+
+% Selected derivative filter coefficient
+N_pid = 1000;
+
+% Scalar filter initial condition
+filter_ic = Kd * N_pid * e_init;
+
+fprintf('x_pos_init size: %s\n', mat2str(size(x_pos_init)));
+fprintf('e_init size:     %s\n', mat2str(size(e_init)));
+fprintf('filter_ic size:  %s\n', mat2str(size(filter_ic)));
+fprintf('filter_ic value: %.6f\n', filter_ic);
 %% Closed-loop verification
 sys_cl = feedback(C_pid*sys, 1);
 closed_loop_poles = pole(sys_cl);
