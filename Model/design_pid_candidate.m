@@ -18,8 +18,8 @@ D = 0;
 sys = ss(A, B, C, D);
 
 %% Tuning targets
-target_BW = 150;     % rad/s
-target_PM = 80;      % degrees
+target_BW = 120;
+target_PM = 85;
 
 opts = pidtuneOptions('PhaseMargin', target_PM);
 [C_pid, info] = pidtune(sys, 'PID', target_BW, opts);
@@ -61,9 +61,3 @@ else
     warning('Linear closed loop is unstable.');
 end
 
-%% Save candidate
-save('pid_candidate.mat', ...
-    'Kp', 'Ki', 'Kd', 'Tf', 'N_pid', ...
-    'target_BW', 'target_PM');
-
-fprintf('Candidate saved to pid_candidate.mat\n');
