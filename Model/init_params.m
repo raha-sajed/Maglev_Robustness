@@ -1,39 +1,44 @@
-% init_params.m: Physical parameters of the magnetic levitation system
+%% init_params.m
+% Nominal physical parameters and simulation conditions
+% for the nonlinear Maglev system.
 %
-% Reference: Based on a typical laboratory Maglev setup (e.g., GML1001)
-% These values are used for simulation and controller design.
-%
-% Defines all Maglev parameters as individual workspace variables
-% so that Simulink blocks can reference them directly by name.
+% This file contains plant and simulation parameters only.
+% Controller gains are loaded separately.
 
-clear; clc;
+%% Physical parameters
+m = 0.1;              % Ball mass [kg]
+g = 9.81;             % Gravitational acceleration [m/s^2]
+k = 6.146e-4;         % Electromagnetic constant [N.m^2/A^2]
 
-% --- Physical Parameters ---
-m = 0.1;                % kg
-g = 9.81;               % m/s^2
-k = 6.146e-4;           % N*m^2/A^2
+%% Nominal operating point
+x0 = 0.008;           % Equilibrium air gap [m]
 
-% --- Nominal Operating Point ---
-x0 = 0.008;             % m
-i0 = sqrt(m * g * x0^2 / k);   % A
+i0 = sqrt(m * g * x0^2 / k);  % Equilibrium current [A]
 
-% --- PID Gains (Method 1: pidtune) ---
-Kp = -178.9900;
-Ki = -2356.4477;
-Kd = -3.3989;
+%% Parameter structure
+params = struct();
 
-% --- Simulation Settings ---
-x_ref = 0.008;          % reference position (m)
-x_init = 0.009;         % initial position (m)
-i_max = 2;              % saturation upper limit (A)
-i_min = 0;              % saturation lower limit (A)
-t_end = 2;              % simulation stop time (s)
-
-% --- Also keep params struct for backward compatibility with scripts ---
 params.m = m;
 params.g = g;
 params.k = k;
 params.x0 = x0;
 params.i0 = i0;
 
-fprintf('All parameters loaded into workspace.\n');
+%% Reference and initial conditions
+x_reference = x0;     % Reference position [m]
+
+x_pos_init = 0.009;   % Initial position [m]
+v_init = 0;           % Initial velocity [m/s]
+
+initial_state = [x_pos_init; v_init];
+
+%% Actuator limits
+current_min = 0;      % Minimum physical current [A]
+current_max = 1;      % Maximum physical current [A]
+
+%% Simulation settings
+t_end = 2;            % Simulation duration [s]
+
+fprintf('All nominal plant parameters loaded.\n');
+fprintf('Equilibrium position: %.3f mm\n', x0*1000);
+fprintf('Equilibrium current:  %.6f A\n', i0);
