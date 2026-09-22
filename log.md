@@ -1,4 +1,4 @@
-# Maglev Robustness Study â€” Project Log
+# Maglev Robustness Study — Project Log
 
 **Project Title:** Nonlinear and Intelligent Control of a Magnetic Levitation (Maglev) System: A Comparative Study of PID, LQR, SMC, and Adaptive Fuzzy-SMC Controllers  
 **Author:** Raha Sajed  
@@ -25,7 +25,7 @@
 
 ### 1.1 Research Question
 
-In a nonlinear and open-loop unstable Maglev system, which of the PID, LQR, SMC, and Adaptive Fuzzy-SMC controllers provides the greatest robustness against simultaneous parametric uncertainty, external disturbance, and measurement noise, and how can that robustness be quantified?
+How do PID, LQR, SMC, and Adaptive Fuzzy-SMC compare in terms of tracking performance and robustness under parametric uncertainty, external disturbances, and measurement noise in a nonlinear and open-loop unstable Maglev system?
 
 ### 1.2 Preliminary Research Gaps
 
@@ -40,15 +40,15 @@ These gaps are preliminary and will be refined as the literature review expands.
 ### 1.3 Proposed Contributions
 
 - Develop and validate a reproducible nonlinear Maglev model.
-- Compare PID, LQR, SMC, and Adaptive Fuzzy-SMC under identical operating conditions.
+- Compare PID, LQR, SMC, and Adaptive Fuzzy-SMC under identical conditions.
 - Define combined uncertainty scenarios involving parameter variation, disturbance, and noise.
-- Develop a Quantitative Robustness Index (QRI), subject to validation of its normalization and weighting rules.
+- Investigate whether a normalized quantitative robustness index (QRI) can serve as a supplementary comparison metric, subject to validation.
 - Estimate the Safe Operating Region of each controller.
-- Provide a reproducible MATLAB/Simulink implementation and, if time permits, a GUI.
+- Provide a reproducible MATLAB/Simulink implementation.
 
 ### 1.4 Controller Roles
 
-| Controller | Role in the study |
+| Controller | Role in the Study |
 |---|---|
 | PID | Classical baseline controller |
 | LQR | Optimal linear state-feedback baseline |
@@ -63,31 +63,31 @@ These gaps are preliminary and will be refined as the literature review expands.
 
 ```text
 Maglev_Robustness/
-â”œâ”€â”€ Literature/
-â”œâ”€â”€ Model/
-â”‚   â”œâ”€â”€ init_params.m
-â”‚   â”œâ”€â”€ maglev_ode.m
-â”‚   â”œâ”€â”€ test_open_loop.m
-â”‚   â”œâ”€â”€ linearize_system.m
-â”‚   â””â”€â”€ check_controllability_observability.m
-â”œâ”€â”€ Controllers/
-â”‚   â”œâ”€â”€ PID/
-â”‚   â”‚   â”œâ”€â”€ design_pid_final.m
-â”‚   â”‚   â”œâ”€â”€ set_default_pid.m
-â”‚   â”‚   â”œâ”€â”€ analyze_pid_nonlinear.m
-â”‚   â”‚   â”œâ”€â”€ pid_final.mat
-â”‚   â”‚   â”œâ”€â”€ pid_simulink_nonlinear.slx
-â”‚   â”‚   â””â”€â”€ Archive/
-â”‚   â”œâ”€â”€ LQR/
-â”‚   â”œâ”€â”€ SMC/
-â”‚   â””â”€â”€ Adaptive_Fuzzy_SMC/
-â”œâ”€â”€ Experiments/
-â”œâ”€â”€ Results/
-â”‚   â””â”€â”€ PID/
-â”œâ”€â”€ Report/
-â”œâ”€â”€ GUI/
-â”œâ”€â”€ Scripts/
-â””â”€â”€ PROJECT_LOG.md
+├── Literature/
+├── Model/
+│   ├── init_params.m
+│   ├── maglev_ode.m
+│   ├── test_open_loop.m
+│   ├── linearize_system.m
+│   └── check_controllability_observability.m
+├── Controllers/
+│   ├── PID/
+│   │   ├── design_pid_final.m
+│   │   ├── set_default_pid.m
+│   │   ├── analyze_pid_nonlinear.m
+│   │   ├── pid_final.mat
+│   │   ├── pid_simulink_nonlinear.slx
+│   │   └── Archive/
+│   ├── LQR/
+│   ├── SMC/
+│   └── Adaptive_Fuzzy_SMC/
+├── Experiments/
+├── Results/
+│   └── PID/
+├── Report/
+├── GUI/
+├── Scripts/
+└── PROJECT_LOG.md
 ```
 
 Generated Simulink cache files such as `*.slxc` and `slprj/` are excluded from version control.
@@ -108,16 +108,16 @@ Generated Simulink cache files such as `*.slxc` and `slprj/` are excluded from v
 
 ### 3.1 Literature Matrix
 
-| ID | Paper (short title) | Year | Journal | Method |
-|:--:|---|:--:|---|---|
-| 1 | Self-Tuning Dual-Layer SMC | 2025 | IEEE TITS | Adaptive dual-layer SMC + fuzzy-logic estimator |
-| 2 | Adaptive Fuzzy Inversion | 2024 | Scientific Reports | Fuzzy model inversion + Lyapunov adaptation |
-| 3 | Fuzzy Cooperative Control | 2023 | IEEE TFS | Adaptive fuzzy cooperative control + FLS compensator |
-| 4 | Fuzzy PID for Flywheel Rotor | 2026 | Scientific Reports | Optimized fuzzy PID + event-triggered update |
-| 5 | TL-DRL for Maglev Control | 2026 | IEEE TASE | Deep reinforcement learning + transfer learning |
-| 6 | FSMCF2NN + EKBF | 2023 | Engineering Applications of AI | Type-2 fuzzy NN + Extended Kalman-Bucy filter |
-| 7 | DTASTC + RBF + PPF | 2025 | IEEE TIA | Adaptive super-twisting SMC + RBF estimator |
-| 8 | FATSMC + Regulated RNN | 2023 | Engineering Applications of AI | Fuzzy adaptive terminal SMC + RNN compensation |
+| ID | Paper | Year | Journal | Method |
+|---:|---|---:|---|---|
+| 1 | Self-Tuning Dual-Layer SMC | 2025 | IEEE TITS | Adaptive dual-layer SMC with a fuzzy-logic estimator |
+| 2 | Adaptive Fuzzy Inversion | 2024 | Scientific Reports | Fuzzy model inversion with Lyapunov adaptation |
+| 3 | Fuzzy Cooperative Control | 2023 | IEEE TFS | Adaptive fuzzy cooperative control with an FLS compensator |
+| 4 | Fuzzy PID for Flywheel Rotor | 2026 | Scientific Reports | Optimized fuzzy PID with event-triggered update |
+| 5 | TL-DRL for Maglev Control | 2026 | IEEE TASE | Deep reinforcement learning with transfer learning |
+| 6 | FSMCF2NN + EKBF | 2023 | Engineering Applications of AI | Type-2 fuzzy neural network with an Extended Kalman–Bucy filter |
+| 7 | DTASTC + RBF + PPF | 2025 | IEEE TIA | Adaptive super-twisting SMC with an RBF estimator |
+| 8 | FATSMC + Regulated RNN | 2023 | Engineering Applications of AI | Fuzzy adaptive terminal SMC with RNN compensation |
 
 ### 3.2 Methodological Insights
 
@@ -135,21 +135,21 @@ Generated Simulink cache files such as `*.slxc` and `slprj/` are excluded from v
 The vertical Maglev dynamics are modeled as:
 
 $$
-m\ddot{x}=mg-\frac{ki^2}{x^2}
+m\ddot{x} = mg - \frac{ki^2}{x^2}
 $$
 
 or:
 
 $$
-\ddot{x}=g-\frac{k}{m}\frac{i^2}{x^2}
+\ddot{x} = g - \frac{k}{m}\frac{i^2}{x^2}
 $$
 
 where:
 
-- $m$ is the levitated mass in kg,
-- $g$ is gravitational acceleration in m/sÂ²,
-- $k$ is the electromagnetic-force constant,
-- $i$ is coil current in A,
+- $m$ is the levitated mass in kg.
+- $g$ is gravitational acceleration in m/s².
+- $k$ is the electromagnetic-force constant.
+- $i$ is coil current in A.
 - $x$ is the air gap in m.
 
 ### 4.2 State-Space Representation
@@ -157,25 +157,25 @@ where:
 Define:
 
 $$
-x_1=x,\qquad x_2=\dot{x}
+x_1 = x, \qquad x_2 = \dot{x}
 $$
 
 Then:
 
 $$
-\dot{x}_1=x_2
+\dot{x}_1 = x_2
 $$
 
 $$
-\dot{x}_2=g-\frac{k}{m}\frac{i^2}{x_1^2}
+\dot{x}_2 = g - \frac{k}{m}\frac{i^2}{x_1^2}
 $$
 
 ### 4.3 Equilibrium Point
 
-At equilibrium, $\dot{x}_2=0$, so:
+At equilibrium, $\dot{x}_2 = 0$, so:
 
 $$
-i_0=\sqrt{\frac{mgx_0^2}{k}}
+i_0 = \sqrt{\frac{mgx_0^2}{k}}
 $$
 
 ### 4.4 Nominal Parameters
@@ -183,19 +183,19 @@ $$
 | Parameter | Value | Unit |
 |---|---:|---|
 | $m$ | 0.1 | kg |
-| $g$ | 9.81 | m/sÂ² |
-| $k$ | $6.146\times10^{-4}$ | NÂ·mÂ²/AÂ² |
+| $g$ | 9.81 | m/s² |
+| $k$ | $6.146 \times 10^{-4}$ | N·m²/A² |
 | $x_0$ | 0.008 | m |
-| $i_0$ | approximately 0.3196 | A |
+| $i_0$ | Approximately 0.3196 | A |
 
 ### 4.5 Open-Loop Instability
 
 **Simulation conditions:**
 
-- Initial position: $x(0)=9$ mm
-- Equilibrium position: $x_0=8$ mm
-- Initial velocity: $\dot{x}(0)=0$
-- Constant current: $i=i_0$
+- Initial position: $x(0) = 9$ mm
+- Equilibrium position: $x_0 = 8$ mm
+- Initial velocity: $\dot{x}(0) = 0$
+- Constant current: $i = i_0$
 - Simulation duration: 3 s
 
 **Results:**
@@ -207,50 +207,32 @@ The response diverges from equilibrium, confirming open-loop instability. The ve
 
 ### 4.6 Linearization
 
-Using perturbation variables around $(x_0,i_0)$, the linearized model is:
+Using perturbation variables around $(x_0, i_0)$, the linearized model is:
 
 $$
-\Delta\dot{x}=A\Delta x+B\Delta i
+\Delta\dot{x} = A\Delta x + B\Delta i
 $$
 
 with:
 
 $$
-A=
-\begin{bmatrix}
-0&1\\
-2g/x_0&0
-\end{bmatrix},
-\qquad
-B=
-\begin{bmatrix}
-0\\
--2g/i_0
-\end{bmatrix}
+A = \begin{bmatrix} 0 & 1 \\ 2g/x_0 & 0 \end{bmatrix}, \qquad
+B = \begin{bmatrix} 0 \\ -2g/i_0 \end{bmatrix}
 $$
 
 Numerically:
 
 $$
-A=
-\begin{bmatrix}
-0&1\\
-2452.5&0
-\end{bmatrix},
-\qquad
-B=
-\begin{bmatrix}
-0\\
--61.3862
-\end{bmatrix}
+A = \begin{bmatrix} 0 & 1 \\ 2452.5 & 0 \end{bmatrix}, \qquad
+B = \begin{bmatrix} 0 \\ -61.3862 \end{bmatrix}
 $$
 
 ### 4.7 Eigenvalue Analysis
 
 | Eigenvalue | Value | Interpretation |
 |---|---:|---|
-| $\lambda_1$ | +49.5227 | Unstable mode |
-| $\lambda_2$ | âˆ’49.5227 | Stable mode |
+| $\lambda_1$ | $+49.5227$ | Unstable mode |
+| $\lambda_2$ | $-49.5227$ | Stable mode |
 
 The equilibrium has saddle-point behavior and is inherently unstable.
 
@@ -259,7 +241,7 @@ The equilibrium has saddle-point behavior and is inherently unstable.
 With position as the measured output:
 
 $$
-C=\begin{bmatrix}1&0\end{bmatrix},\qquad D=0
+C = \begin{bmatrix} 1 & 0 \end{bmatrix}, \qquad D = 0
 $$
 
 The controllability and observability tests produced:
@@ -269,7 +251,7 @@ rank(Co) = 2
 rank(Ob) = 2
 ```
 
-Because the system has two states, the linearized model is fully controllable and fully observable. A pole-placement sanity check successfully placed the closed-loop poles at âˆ’10 and âˆ’20.
+Because the system has two states, the linearized model is fully controllable and fully observable. A pole-placement sanity check successfully placed the closed-loop poles at $-10$ and $-20$.
 
 ### 4.9 Phase 2 MATLAB Files
 
@@ -292,19 +274,19 @@ PID was selected as the classical baseline. The controller was designed using th
 Because the linearized input is the current perturbation:
 
 $$
-\Delta i=i-i_0
+\Delta i = i - i_0
 $$
 
 the physical current applied to the nonlinear plant was implemented as:
 
 $$
-i=i_0+\Delta i_{PID}
+i = i_0 + \Delta i_{\mathrm{PID}}
 $$
 
 The physical current was limited to:
 
 $$
-0\le i\le1\;\text{A}
+0 \leq i \leq 1\ \mathrm{A}
 $$
 
 ### 5.2 Initial PID Investigations
@@ -320,7 +302,7 @@ These preliminary designs are retained in the PID archive for traceability but a
 
 ### 5.3 Final PID Configuration
 
-The filtered PID design used nominal tuning targets of:
+The filtered PID design used the following nominal tuning targets:
 
 ```text
 Target bandwidth = 150 rad/s
@@ -331,13 +313,13 @@ The derivative-filter coefficient was subsequently selected through nonlinear va
 
 | Parameter | Value |
 |---|---:|
-| $K_p$ | âˆ’67.05852956 |
-| $K_i$ | âˆ’408.99465046 |
-| $K_d$ | âˆ’2.68710611 |
+| $K_p$ | $-67.05852956$ |
+| $K_i$ | $-408.99465046$ |
+| $K_d$ | $-2.68710611$ |
 | $N$ | 1000 |
 | Anti-windup | Back-calculation |
 | $K_b$ | 20 |
-| Current limits | 0â€“1 A |
+| Current limits | 0–1 A |
 | PID integrator initial condition | 0 |
 | PID filter initial condition | 0 |
 
@@ -351,7 +333,7 @@ The negative gains are consistent with the negative input coefficient of the lin
 - Reference position: 8 mm
 - Initial velocity: 0 m/s
 - Simulation duration: 2 s
-- Physical current limit: 0â€“1 A
+- Physical current limit: 0–1 A
 
 **Results:**
 
@@ -373,7 +355,9 @@ The negative gains are consistent with the negative input coefficient of the lin
 
 The final PID controller stabilizes the nonlinear plant around the nominal operating point. It produces approximately 9.85% overshoot and negligible steady-state error. The steady-state current is close to the theoretical equilibrium current.
 
-The actuator reaches the upper current limit briefly at the beginning of the response and then exits saturation. This behavior will be retained as a documented limitation of the PID baseline. The controller has not yet been evaluated under parameter uncertainty, external disturbance, or measurement noise, so no robustness conclusion is made at this stage.
+The actuator reaches the upper current limit briefly at the beginning of the response and then exits saturation. This behavior will be retained as a documented limitation of the PID baseline.
+
+The controller has not yet been evaluated under parameter uncertainty, external disturbance, or measurement noise, so no robustness conclusion is made at this stage.
 
 ### 5.6 Final PID Files
 
@@ -436,14 +420,14 @@ Older designs and gain files are stored under `Controllers/PID/Archive/` and are
 ## Appendix A: References
 
 1. Li, H.-W., et al. (2025). Self-Tuning Dual-Layer Sliding Mode Control of Electromagnetic Suspension System. *IEEE Transactions on Intelligent Transportation Systems*.
-2. JastrzÄ™bski, M., & KabziÅ„ski, J. (2024). Adaptive control of magnetic levitation system based on fuzzy inversion. *Scientific Reports*.
+2. Jastrzębski, M., & Kabziński, J. (2024). Adaptive control of magnetic levitation system based on fuzzy inversion. *Scientific Reports*.
 3. Sun, Y., et al. (2023). A Fuzzy-Logic-System-Based Cooperative Control for the Multielectromagnets Suspension System of Maglev Trains. *IEEE Transactions on Fuzzy Systems*.
 4. Dong, W., et al. (2026). Simulation control analysis of a magnetic levitation flywheel rotor system based on a fuzzy PID control algorithm. *Scientific Reports*.
 5. Wang, S.-M., et al. (2026). Transfer Learning-Based Deep Reinforcement Learning for Adaptive Control of Maglev Trains. *IEEE Transactions on Automation Science and Engineering*.
-6. Abdollahzadeh, M., & Pourgholi, M. (2023). Adaptive fuzzy sliding mode control of magnetic levitation system based on Interval Type-2 Fuzzy Neural Network Identification with an Extended Kalmanâ€“Bucy filter. *Engineering Applications of Artificial Intelligence*.
+6. Abdollahzadeh, M., & Pourgholi, M. (2023). Adaptive fuzzy sliding mode control of magnetic levitation system based on Interval Type-2 Fuzzy Neural Network Identification with an Extended Kalman–Bucy filter. *Engineering Applications of Artificial Intelligence*.
 7. Kumar, B., et al. (2025). Enhanced Position Tracking of Maglev Using Data-Driven Adaptive Control With Neural Network Disturbance Estimator. *IEEE Transactions on Industry Applications*.
 8. Su, X., et al. (2023). Fuzzy adaptive terminal sliding mode control based on recurrent neural network compensation for a maglev system. *Engineering Applications of Artificial Intelligence*.
 
 ---
 
-*End of Project Log â€” update after each controller-design and validation milestone.*
+*End of Project Log — update after each controller-design and validation milestone.*
