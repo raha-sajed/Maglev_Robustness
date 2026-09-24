@@ -1,11 +1,11 @@
 # Maglev Robustness Study — Project Log
 
-**Project Title:** Nonlinear and Intelligent Control of a Magnetic Levitation (Maglev) System: A Comparative Study of PID, LQR, SMC, and Adaptive Fuzzy-SMC Controllers  
+**Project Title:** Nonlinear and Intelligent Control of a Magnetic Levitation (Maglev) System: A Comparative Study of PID, LQI, SMC, and Adaptive Fuzzy-SMC Controllers  
 **Author:** Raha Sajed  
 **Institution:** [Your University]  
 **Supervisor:** [Supervisor Name]  
 **Start Date:** [Date]  
-**Last Updated:** 19 September 2026
+**Last Updated:** 24 September 2026
 
 ---
 
@@ -25,7 +25,7 @@
 
 ### 1.1 Research Question
 
-How do PID, LQR, SMC, and Adaptive Fuzzy-SMC compare in terms of tracking performance and robustness under parametric uncertainty, external disturbances, and measurement noise in a nonlinear and open-loop unstable Maglev system?
+How do PID, LQI, SMC, and Adaptive Fuzzy-SMC compare in terms of tracking performance and robustness under parametric uncertainty, external disturbances, and measurement noise in a nonlinear and open-loop unstable Maglev system?
 
 ### 1.2 Preliminary Research Gaps
 
@@ -40,7 +40,7 @@ These gaps are preliminary and will be refined as the literature review expands.
 ### 1.3 Proposed Contributions
 
 - Develop and validate a reproducible nonlinear Maglev model.
-- Compare PID, LQR, SMC, and Adaptive Fuzzy-SMC under identical conditions.
+- Compare PID, LQI, SMC, and Adaptive Fuzzy-SMC under identical conditions.
 - Define combined uncertainty scenarios involving parameter variation, disturbance, and noise.
 - Investigate whether a normalized quantitative robustness index (QRI) can serve as a supplementary comparison metric, subject to validation.
 - Estimate the Safe Operating Region of each controller.
@@ -51,7 +51,7 @@ These gaps are preliminary and will be refined as the literature review expands.
 | Controller | Role in the Study |
 |---|---|
 | PID | Classical baseline controller |
-| LQR | Optimal linear state-feedback baseline |
+| LQI | Optimal linear baseline with integral action |
 | SMC | Nonlinear robust controller |
 | Adaptive Fuzzy-SMC | Main intelligent/adaptive controller |
 
@@ -371,6 +371,212 @@ The controller has not yet been evaluated under parameter uncertainty, external 
 
 Older designs and gain files are stored under `Controllers/PID/Archive/` and are not used by the final model.
 
+
+### 5.7 LQI as the Optimal Linear Baseline
+
+An LQI controller was designed as the optimal linear baseline. The controller was obtained by augmenting the linearized Maglev model with an integral state.
+
+The augmented state is:
+
+$$
+x_a =
+\begin{bmatrix}
+\Delta x_1 \\
+\Delta x_2 \\
+z
+\end{bmatrix}
+$$
+
+where:
+
+$$
+\Delta x_1 = x-x_0
+$$
+
+$$
+\Delta x_2 = \dot{x}
+$$
+
+and the integral-state convention is:
+
+$$
+\dot{z}=x-x_{\mathrm{ref}}
+$$
+
+The LQI control law is:
+
+$$
+\Delta i=-K_{\mathrm{aug}}x_a
+$$
+
+The physical current applied to the nonlinear plant is:
+
+$$
+i=\operatorname{sat}(i_0+\Delta i,0,1)
+$$
+
+The nominal weighting matrices were selected as:
+
+```matlab
+Q = diag([1e4, 100, 1e6]);
+R = 1;
+```
+
+The augmented model was fully controllable:
+
+```text
+Augmented controllability rank = 3 of 3
+Augmented controllability check = PASS
+```
+
+The final LQI gains are:
+
+```text
+K1 = -219.6725879358
+K2 = -10.3516697599
+K3 = -1000.0000000000
+```
+
+The closed-loop poles of the augmented linear model are:
+
+```text
+-8.85 ± j4.59
+-617.75
+```
+
+All closed-loop poles are in the open left half-plane:
+
+```text
+Closed-loop stability check = PASS
+```
+
+### 5.8 LQI Nominal Linear Validation
+
+The nominal linear simulation used the same initial condition and reference as the PID baseline:
+
+- Initial position: 9 mm
+- Reference position: 8 mm
+- Initial velocity: 0 m/s
+- Integral-state initial condition: 0
+- Simulation duration: 2 s
+- Physical current limits: 0–1 A
+
+The nominal linear results were:
+
+| Metric | Result |
+|---|---:|
+| Rise time | 0.076384 s |
+| Settling time | 0.525403 s |
+| Overshoot | 16.2552% |
+| Steady-state position | 8.000000 mm |
+| Steady-state error | Approximately zero |
+| Maximum position | 9.000000 mm |
+| Minimum position | 7.837448 mm |
+| Maximum current | 0.539288 A |
+| Minimum current | 0.312841 A |
+| Steady-state current | 0.319616 A |
+| RMS delta-current | 0.006740 A |
+| Control energy | $8.844655\times10^{-5}\ \mathrm{A^2s}$ |
+| Saturation duration | 0 s |
+| IAE | $8.223325\times10^{-5}\ \mathrm{m\,s}$ |
+| ISE | $2.984754\times10^{-8}\ \mathrm{m^2\,s}$ |
+| ITAE | $1.300283\times10^{-5}\ \mathrm{m\,s^2}$ |
+
+The nominal linear LQI response was stable, had negligible steady-state error, and remained within the physical current limits.
+
+### 5.9 LQI Nonlinear Simulink Validation
+
+The final LQI controller was implemented in Simulink and validated on the same nonlinear plant used for the PID baseline.
+
+The final Simulink architecture consists of:
+
+- Nonlinear Maglev plant implemented using a MATLAB Function block.
+- State vector $[x;\dot{x}]$ integrated using a continuous Integrator.
+- Separate integral-state Integrator with initial condition $z(0)=0$.
+- Gain blocks implementing $K_1$, $K_2$, and $K_3$.
+- Current offset $i_0$.
+- Physical current Saturation block with limits 0–1 A.
+- To Workspace blocks for position, velocity, current, and tracking error.
+
+The nominal nonlinear Simulink conditions were:
+
+```text
+Initial position = 9.000000 mm
+Nominal equilibrium position x0 = 8.000000 mm
+Reference position = 8.000000 mm
+Initial velocity = 0 m/s
+Integral initial condition = 0
+Simulation duration = 2 s
+Current limits = [0, 1] A
+```
+
+The nonlinear Simulink results were:
+
+| Metric | Result |
+|---|---:|
+| Rise time | 0.0763820009 s |
+| Settling time | 0.525424901 s |
+| Overshoot | 16.2349736% |
+| Steady-state position | 7.999988045 mm |
+| Absolute steady-state error | $1.1955\times10^{-5}$ mm |
+| Maximum position | 9.000000000 mm |
+| Minimum position | 7.837650264 mm |
+| Maximum current | 0.539288368 A |
+| Minimum current | 0.312904473 A |
+| Saturation duration | 0 s |
+| RMS applied delta-current | 0.00669610404 A |
+| Applied control energy | $8.967561867\times10^{-5}\ \mathrm{A^2s}$ |
+| Applied absolute effort | $3.479956211\times10^{-3}\ \mathrm{A\,s}$ |
+| RMSE | 0.122228778 mm |
+| MAE | 0.041102560 mm |
+| IAE | $8.220511900\times10^{-5}\ \mathrm{m\,s}$ |
+| ISE | $2.987974813\times10^{-8}\ \mathrm{m^2\,s}$ |
+| ITAE | $1.299479287\times10^{-5}\ \mathrm{m\,s^2}$ |
+
+### 5.10 LQI Validation Interpretation
+
+The nonlinear Simulink results closely match the nominal linear results and the independent nonlinear `ode45` validation.
+
+The following checks passed:
+
+```text
+Nominal nonlinear LQI validation: PASS
+Tracking performance: PASS
+Closed-loop stability: PASS
+Current-limit check: PASS
+Linear/nonlinear agreement: PASS
+```
+
+The maximum current remained below the 1 A actuator limit, so no saturation occurred during nominal LQI validation.
+
+The steady-state error was negligible. The LQI controller therefore successfully stabilizes the nominal nonlinear Maglev plant and provides accurate position tracking.
+
+The nominal comparison between PID and LQI shows that LQI has a faster settling response and lower nominal overshoot than the final PID baseline. However, the LQI transient overshoot is larger than the PID transient overshoot. Robustness performance has not yet been evaluated for either controller.
+
+### 5.11 LQI Implementation Note
+
+In the final Simulink model, the MATLAB Function block is used only for the nonlinear plant. It has two inputs and one output:
+
+```text
+Inputs:  x = [position; velocity], i_out
+Output:  dx = [position_dot; velocity_dot]
+```
+
+The LQI controller is implemented externally using the `Gain_K1`, `Gain_K2`, `Gain_K3`, `Sum3`, `Sum1`, and `Saturation` blocks.
+
+The plant MATLAB Function must not calculate or output `i_out`, `z_out`, or `e_out`. The saturated current `i_out` is sent to the plant and logged separately.
+
+### 5.12 LQI Files
+
+| File | Purpose |
+|---|---|
+| `Controllers/LQR/design_lqi.m` | LQI design and nominal linear validation |
+| `Controllers/LQR/validate_lqi_nonlinear.m` | Independent nonlinear `ode45` validation |
+| `Controllers/LQR/analyze_lqi_nonlinear.m` | Analysis of nonlinear Simulink results |
+| `Controllers/LQR/lqi_simulink_nonlinear.slx` | Nonlinear Simulink LQI model |
+| `Controllers/LQR/lqi_final.mat` | Final LQI gains and controller data |
+| `Results/LQI/lqi_nominal_results.mat` | Nonlinear Simulink nominal results |
+
 ---
 
 ## 6. Current Status and Next Steps
@@ -385,35 +591,42 @@ Older designs and gain files are stored under `Controllers/PID/Archive/` and are
 - [x] Phase 2.4: Linearization and eigenvalue analysis
 - [x] Phase 2.5: Controllability and observability analysis
 - [x] Phase 2.6: Nonlinear Simulink plant construction
-- [x] Phase 3.1: Linear PID investigation
+- [x] Phase 3.1: PID design investigation
 - [x] Phase 3.2: Final PID configuration
 - [x] Phase 3.3: Nonlinear nominal PID validation
-- [x] Phase 3.4: Project-file cleanup and separation of final/archived PID files
+- [x] Phase 3.4: LQI design using the augmented linear model
+- [x] Phase 3.5: Nominal linear LQI validation
+- [x] Phase 3.6: Nonlinear Simulink LQI implementation
+- [x] Phase 3.7: Nonlinear nominal LQI validation
+- [x] Phase 3.8: Common metric extraction for PID and LQI
 
 ### 6.2 Current Limitations
 
 - The plant model currently neglects coil resistance, inductance, actuator delay, and sensor dynamics.
 - The nominal current limit of 1 A must be confirmed against the intended hardware or reference setup.
-- Velocity is available from the simulation state; an observer may be required in a practical implementation.
-- PID robustness has not yet been evaluated.
+- Velocity is directly available from the simulation state; a practical implementation may require a velocity sensor or observer.
+- PID and LQI have only been evaluated under nominal conditions.
+- Robustness under parameter uncertainty, external disturbance, and measurement noise has not yet been evaluated.
 - The QRI definition and weighting method have not yet been finalized.
+- The LQI controller was designed around the nominal equilibrium point $x_0=8$ mm. Large reference changes should be evaluated separately.
 
 ### 6.3 Next Tasks
 
-- [ ] Confirm modeling assumptions and actuator limits with the supervisor.
-- [ ] Design the LQR controller and reference precompensator.
-- [ ] Decide whether a velocity/state observer is required.
-- [ ] Validate LQR on the nonlinear plant with the same current constraints.
-- [ ] Design the SMC controller and provide a Lyapunov stability argument.
+- [ ] Design the SMC controller using the same nonlinear plant.
+- [ ] Provide a Lyapunov-based stability argument for SMC.
+- [ ] Validate SMC under nominal conditions.
+- [ ] Compare PID, LQI, and SMC using identical metrics.
+- [ ] Define parameter-uncertainty scenarios.
+- [ ] Define external-disturbance scenarios.
+- [ ] Define measurement-noise scenarios.
+- [ ] Run separate robustness experiments for PID, LQI, and SMC.
 - [ ] Develop Adaptive Fuzzy-SMC as the main intelligent controller.
-- [ ] Define nominal, uncertainty, disturbance, noise, and combined scenarios.
-- [ ] Compute common metrics: overshoot, settling time, steady-state error, IAE, ISE, ITAE, RMS current, control energy, and saturation duration.
 - [ ] Define and validate QRI and Safe Operating Region rules.
 - [ ] Develop the GUI if time permits.
 
 ### 6.4 Next Micro-Task
 
-**Design and validate an LQR controller using the same nonlinear plant, initial condition, reference, current limits, and performance metrics used for PID.**
+**Design and validate the SMC controller using the same nonlinear Maglev plant, initial conditions, reference, current limits, and performance metrics used for PID and LQI.**
 
 ---
 
