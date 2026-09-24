@@ -1,17 +1,29 @@
-function results = validate_lqi_nonlinear(K_aug)
+function results = validate_lqi_nonlinear(K_aug, x_ref, x_init)
 %VALIDATE_LQI_NONLINEAR Validate the final LQI on the nonlinear maglev plant.
 %
 %   results = validate_lqi_nonlinear()
 %   results = validate_lqi_nonlinear(K_aug)
+%   results = validate_lqi_nonlinear(K_aug, x_ref, x_init)
+%
+% x0, x_ref, and x_init are independent quantities:
+%   x0     : nominal equilibrium/linearization position
+%   x_ref  : commanded reference position
+%   x_init : initial plant position
+%
+% Example with a reference different from the nominal equilibrium:
+%   results = validate_lqi_nonlinear([], 7.5e-3, 9e-3);
 %
 % The model is:
 %   m*x_ddot = m*g - k*i^2/x^2
 %
-% The LQI controller uses perturbation coordinates:
-%   dx      = x - x0
-%   z_dot   = x - x_ref
+% The LQI controller uses separate nominal and reference coordinates:
+%   dx      = x - x0       (nominal linearization point)
+%   z_dot   = x - x_ref    (commanded reference)
 %   delta_i = -K_aug*[dx; v; z]
 %   i       = sat(i0 + delta_i, 0, 1)
+%
+% If x_ref ~= x0, the integral state supplies the required steady-state
+% current adjustment. Do not replace x0 by x_ref in the state-feedback term.
 %
 % Required validation conditions:
 %   x(0) = 9 mm, x_ref = 8 mm, v(0) = 0, z(0) = 0, T = 2 s
@@ -26,13 +38,13 @@ function results = validate_lqi_nonlinear(K_aug)
     p.m       = 0.1;
     p.g       = 9.81;
     p.k       = 6.146e-4;
-    p.x0      = 8e-3;
-    p.x_ref   = 8e-3;
+    p.x0      = 8e-3;      % nominal equilibrium / linearization point
+    p.x_ref   = p.x0;       % default command; can be overridden by x_ref
     p.i_min   = 0.0;
     p.i_max   = 1.0;
     p.i0      = sqrt(p.m*p.g*p.x0^2/p.k);
 
-    p.x_init  = 9e-3;
+    p.x_init  = 9e-3;      % default initial position
     p.v_init  = 0.0;
     p.z_init  = 0.0;
     p.T_final = 2.0;
@@ -45,6 +57,18 @@ function results = validate_lqi_nonlinear(K_aug)
     validateattributes(K_aug, {'numeric'}, {'real','finite','vector','numel',3});
     K_aug = reshape(K_aug, 1, 3);
     p.K_aug = K_aug;
+
+    % x_ref and x_init are optional and independent from x0.
+    if nargin < 2 || isempty(x_ref)
+        x_ref = p.x0;
+    end
+    if nargin < 3 || isempty(x_init)
+        x_init = 9e-3;
+    end
+    validateattributes(x_ref, {'numeric'}, {'real','finite','scalar','positive'});
+    validateattributes(x_init, {'numeric'}, {'real','finite','scalar','positive'});
+    p.x_ref = x_ref;
+    p.x_init = x_init;
 
     %% Nonlinear simulation
     X0 = [p.x_init; p.v_init; p.z_init];
