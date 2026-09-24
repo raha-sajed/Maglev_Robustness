@@ -2,9 +2,9 @@
 
 **Project Title:** Nonlinear and Intelligent Control of a Magnetic Levitation (Maglev) System: A Comparative Study of PID, LQI, SMC, and Adaptive Fuzzy-SMC Controllers  
 **Author:** Raha Sajed  
-**Institution:** [Your University]  
-**Supervisor:** [Supervisor Name]  
-**Start Date:** [Date]  
+**Institution:** K. N. Toosi 
+**Supervisor:** Dr. Hamid Khaloozadeh
+**Start Date:** 12 September 2026
 **Last Updated:** 24 September 2026
 
 ---
