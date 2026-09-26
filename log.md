@@ -5,7 +5,7 @@
 **Institution:** K. N. Toosi 
 **Supervisor:** Dr. Hamid Khaloozadeh
 **Start Date:** 12 September 2026
-**Last Updated:** 24 September 2026
+**Last Updated:** 26 September 2026
 
 ---
 
@@ -73,17 +73,30 @@ Maglev_Robustness/
 ├── Controllers/
 │   ├── PID/
 │   │   ├── design_pid_final.m
-│   │   ├── set_default_pid.m
 │   │   ├── analyze_pid_nonlinear.m
 │   │   ├── pid_final.mat
-│   │   ├── pid_simulink_nonlinear.slx
-│   │   └── Archive/
+│   │   └── pid_simulink_nonlinear.slx
 │   ├── LQR/
+│   │   ├── design_lqi.m
+│   │   ├── validate_lqi_nonlinear.m
+│   │   ├── analyze_lqi_nonlinear.m
+│   │   ├── lqi_final.mat
+│   │   └── lqi_simulink_nonlinear.slx
 │   ├── SMC/
+│   │   ├── design_smc.m
+│   │   ├── setup_smc_simulation.m
+│   │   ├── analyze_smc_nonlinear.m
+│   │   ├── smc_final.mat
+│   │   └── SMC_simulink_nonlinear.slx
 │   └── Adaptive_Fuzzy_SMC/
 ├── Experiments/
+│   ├── rerun_pid_lqi_nominal.m
+│   ├── pid_lqi_nominal_standardized_results.mat
+│   └── pid_lqi_nominal_standardized_comparison.csv
 ├── Results/
-│   └── PID/
+│   ├── PID/
+│   ├── LQI/
+│   └── SMC/
 ├── Report/
 ├── GUI/
 ├── Scripts/
@@ -325,39 +338,58 @@ The derivative-filter coefficient was subsequently selected through nonlinear va
 
 The negative gains are consistent with the negative input coefficient of the linearized plant.
 
-### 5.4 Nonlinear Simulink Validation
+### 5.4 Standardized Nonlinear Simulink Validation
+
+All final controller models use the same numerical solver settings:
+
+```text
+Solver = ode45 (Dormand-Prince)
+Simulation time = 2 s
+Maximum step size = 1e-3
+Relative tolerance = 1e-8
+Absolute tolerance = 1e-10
+```
 
 **Simulation conditions:**
 
 - Initial position: 9 mm
 - Reference position: 8 mm
 - Initial velocity: 0 m/s
-- Simulation duration: 2 s
 - Physical current limit: 0–1 A
 
-**Results:**
+**Standardized PID results:**
 
 | Metric | Result |
 |---|---:|
-| Rise time | 0.010724 s |
-| Settling time | 0.731806 s |
-| Overshoot | 9.85% |
-| Steady-state error | 0.000078 mm |
-| Maximum position | 9.0000 mm |
-| Minimum position | 7.9015 mm |
-| Excursion above initial position | 0 mm |
-| Excursion below reference | 0.0985 mm |
-| Steady-state current | 0.320300 A |
-| Maximum current | 1.000000 A |
-| Minimum current | 0.087763 A |
+| Rise time | 0.0105543403 s |
+| Settling time | 0.732571771 s |
+| Overshoot | 9.84950341% |
+| Steady-state position | 8.000021617 mm |
+| Absolute steady-state error | $4.147107801\times10^{-5}$ mm |
+| Maximum position | 9.000000000 mm |
+| Minimum position | 7.901504966 mm |
+| Steady-state current | 0.319616582 A |
+| Maximum current | 1.000000000 A |
+| Minimum current | 0.085913435 A |
+| Saturation duration | 0.00133464606 s |
+| RMS delta-current | 0.0242071477 A |
+| Control energy | $1.171972001\times10^{-3}\ \mathrm{A^2s}$ |
+| Absolute effort | $7.238254774\times10^{-3}\ \mathrm{A\,s}$ |
+| RMSE | 0.1058330886 mm |
+| MAE | 0.04429276738 mm |
+| IAE | $8.858553475\times10^{-5}\ \mathrm{m\,s}$ |
+| ISE | $2.240128529\times10^{-8}\ \mathrm{m^2\,s}$ |
+| ITAE | $2.039007755\times10^{-5}\ \mathrm{m\,s^2}$ |
 
 ### 5.5 PID Interpretation
 
-The final PID controller stabilizes the nonlinear plant around the nominal operating point. It produces approximately 9.85% overshoot and negligible steady-state error. The steady-state current is close to the theoretical equilibrium current.
+The final PID controller stabilizes the nonlinear plant and gives the fastest initial rise among the controllers evaluated so far. However, its settling time is the longest because of the oscillatory transient.
 
-The actuator reaches the upper current limit briefly at the beginning of the response and then exits saturation. This behavior will be retained as a documented limitation of the PID baseline.
+The actuator reaches the upper 1 A current limit for approximately 1.335 ms. PID also requires significantly more control energy than LQI and SMC during the nominal test. Its steady-state error remains negligible.
 
-The controller has not yet been evaluated under parameter uncertainty, external disturbance, or measurement noise, so no robustness conclusion is made at this stage.
+A solver-sensitivity check showed only small changes relative to the previously recorded PID response. Therefore, the controller design remains valid and the standardized results above are retained as the final nominal PID baseline.
+
+PID has not yet been evaluated under parameter uncertainty, external disturbance, or measurement noise. No robustness conclusion is made at this stage.
 
 ### 5.6 Final PID Files
 
@@ -484,11 +516,11 @@ The nominal linear results were:
 
 The nominal linear LQI response was stable, had negligible steady-state error, and remained within the physical current limits.
 
-### 5.9 LQI Nonlinear Simulink Validation
+### 5.9 Standardized LQI Nonlinear Simulink Validation
 
-The final LQI controller was implemented in Simulink and validated on the same nonlinear plant used for the PID baseline.
+The final LQI controller was implemented in Simulink and validated on the same nonlinear plant and with the same standardized solver settings used for PID and SMC.
 
-The final Simulink architecture consists of:
+The Simulink architecture consists of:
 
 - Nonlinear Maglev plant implemented using a MATLAB Function block.
 - State vector $[x;\dot{x}]$ integrated using a continuous Integrator.
@@ -496,9 +528,8 @@ The final Simulink architecture consists of:
 - Gain blocks implementing $K_1$, $K_2$, and $K_3$.
 - Current offset $i_0$.
 - Physical current Saturation block with limits 0–1 A.
-- To Workspace blocks for position, velocity, current, and tracking error.
 
-The nominal nonlinear Simulink conditions were:
+The nominal nonlinear conditions were:
 
 ```text
 Initial position = 9.000000 mm
@@ -510,34 +541,33 @@ Simulation duration = 2 s
 Current limits = [0, 1] A
 ```
 
-The nonlinear Simulink results were:
+The standardized nonlinear Simulink results were:
 
 | Metric | Result |
 |---|---:|
-| Rise time | 0.0763820009 s |
-| Settling time | 0.525424901 s |
-| Overshoot | 16.2349736% |
-| Steady-state position | 7.999988045 mm |
-| Absolute steady-state error | $1.1955\times10^{-5}$ mm |
+| Rise time | 0.0763222557 s |
+| Settling time | 0.525291490 s |
+| Overshoot | 16.235288% |
+| Steady-state position | 7.999999882 mm |
+| Absolute steady-state error | $1.179086758\times10^{-7}$ mm |
 | Maximum position | 9.000000000 mm |
-| Minimum position | 7.837650264 mm |
+| Minimum position | 7.837647120 mm |
+| Steady-state current | 0.319615775 A |
 | Maximum current | 0.539288368 A |
-| Minimum current | 0.312904473 A |
+| Minimum current | 0.312855187 A |
 | Saturation duration | 0 s |
-| RMS applied delta-current | 0.00669610404 A |
-| Applied control energy | $8.967561867\times10^{-5}\ \mathrm{A^2s}$ |
-| Applied absolute effort | $3.479956211\times10^{-3}\ \mathrm{A\,s}$ |
-| RMSE | 0.122228778 mm |
-| MAE | 0.041102560 mm |
-| IAE | $8.220511900\times10^{-5}\ \mathrm{m\,s}$ |
-| ISE | $2.987974813\times10^{-8}\ \mathrm{m^2\,s}$ |
-| ITAE | $1.299479287\times10^{-5}\ \mathrm{m\,s^2}$ |
+| RMS delta-current | 0.00659463496 A |
+| Control energy | $8.697842052\times10^{-5}\ \mathrm{A^2s}$ |
+| Absolute effort | $3.411333489\times10^{-3}\ \mathrm{A\,s}$ |
+| RMSE | 0.1220827196 mm |
+| MAE | 0.04107473879 mm |
+| IAE | $8.214947757\times10^{-5}\ \mathrm{m\,s}$ |
+| ISE | $2.980838083\times10^{-8}\ \mathrm{m^2\,s}$ |
+| ITAE | $1.298695294\times10^{-5}\ \mathrm{m\,s^2}$ |
 
 ### 5.10 LQI Validation Interpretation
 
-The nonlinear Simulink results closely match the nominal linear results and the independent nonlinear `ode45` validation.
-
-The following checks passed:
+The nonlinear Simulink results closely match the nominal linear response and the independent nonlinear `ode45` validation.
 
 ```text
 Nominal nonlinear LQI validation: PASS
@@ -545,13 +575,12 @@ Tracking performance: PASS
 Closed-loop stability: PASS
 Current-limit check: PASS
 Linear/nonlinear agreement: PASS
+Solver-sensitivity check: PASS
 ```
 
-The maximum current remained below the 1 A actuator limit, so no saturation occurred during nominal LQI validation.
+LQI has a faster settling response and substantially lower control effort than PID, but it has a slower rise and a larger overshoot. The maximum current remains below the 1 A actuator limit, so no saturation occurs.
 
-The steady-state error was negligible. The LQI controller therefore successfully stabilizes the nominal nonlinear Maglev plant and provides accurate position tracking.
-
-The nominal comparison between PID and LQI shows that LQI has a faster settling response and lower nominal overshoot than the final PID baseline. However, the LQI transient overshoot is larger than the PID transient overshoot. Robustness performance has not yet been evaluated for either controller.
+The standardized solver rerun changed the previously recorded LQI metrics by less than 0.1% and did not change any design conclusion.
 
 ### 5.11 LQI Implementation Note
 
@@ -577,6 +606,178 @@ The plant MATLAB Function must not calculate or output `i_out`, `z_out`, or `e_o
 | `Controllers/LQR/lqi_final.mat` | Final LQI gains and controller data |
 | `Results/LQI/lqi_nominal_results.mat` | Nonlinear Simulink nominal results |
 
+
+### 5.13 SMC Nonlinear Design
+
+A nonlinear sliding-mode controller was designed directly from the current-input nonlinear Maglev model:
+
+$$
+\ddot{x}=g-\frac{k}{m}\frac{i^2}{x^2}
+$$
+
+The tracking error and sliding surface are defined as:
+
+$$
+e=x-x_{ref}
+$$
+
+$$
+s=\dot{e}+\lambda e=v+\lambda(x-x_{ref})
+$$
+
+The boundary-layer reaching law is:
+
+$$
+\dot{s}=-\eta\operatorname{sat}\left(\frac{s}{\phi}\right)
+$$
+
+Solving the reaching law for the physical coil current gives:
+
+$$
+i_{cmd}=\sqrt{\max\left(0,\frac{mx^2}{k}
+\left[g+\lambda v+\eta\operatorname{sat}\left(\frac{s}{\phi}\right)\right]\right)}
+$$
+
+The physical current is limited by an external Saturation block:
+
+$$
+i=\operatorname{sat}(i_{cmd},0,1)
+$$
+
+Unlike PID and LQI, the SMC law outputs physical current directly. No equilibrium-current offset is added after the controller.
+
+The initial nominal SMC parameters are:
+
+```text
+lambda = 50
+eta = 2
+phi = 1e-4 m/s
+```
+
+A saturation boundary layer is used instead of an ideal sign function to reduce chattering.
+
+### 5.14 Independent Nonlinear SMC Validation
+
+The SMC was first validated using an independent nonlinear `ode45` simulation under the common nominal conditions.
+
+The independent simulation produced approximately:
+
+```text
+Rise time = 0.04893 s
+Settling time = 0.09203 s
+Overshoot = approximately 0%
+Maximum current = 0.39452 A
+Minimum current = 0.31665 A
+Saturation duration = 0 s
+Control energy = 7.59e-5 A^2s
+```
+
+The response converged to the reference without measurable overshoot, and the sliding variable converged to the boundary layer.
+
+### 5.15 SMC Simulink Implementation
+
+The SMC Simulink model uses:
+
+- A scalar-input MATLAB Function block for the SMC law.
+- The same nonlinear plant used by PID and LQI.
+- A continuous vector Integrator for $[x;v]$.
+- A Demux for position and velocity feedback.
+- An external physical-current Saturation block with limits 0–1 A.
+- Logged signals `x_out`, `v_out`, `e_out`, `s_out`, `i_cmd_out`, and `i_out`.
+
+The model passed the following internal signal-consistency checks:
+
+```text
+max|e-(x-x_ref)| = 0
+max|s-(v+lambda*e)| = 0
+max|i-sat(i_cmd)| = 0
+```
+
+### 5.16 Standardized SMC Nonlinear Simulink Validation
+
+The final SMC model was evaluated using the same standardized solver, plant, reference, initial condition, current limits, and metric definitions used for PID and LQI.
+
+| Metric | Result |
+|---|---:|
+| Rise time | 0.0489371366 s |
+| Settling time | 0.0920263273 s |
+| Overshoot | Approximately 0% |
+| Steady-state position | 8.000000000 mm |
+| Absolute steady-state error | Negligible |
+| Maximum position | 9.000000000 mm |
+| Minimum position | 8.000000000 mm |
+| Sliding reaching time | 0.0249506617 s |
+| Time inside boundary layer | 98.752512% |
+| Maximum current command | 0.394521958 A |
+| Minimum current command | 0.316650659 A |
+| Maximum applied current | 0.394521958 A |
+| Minimum applied current | 0.316650659 A |
+| Saturation duration | 0 s |
+| RMS physical current | 0.320328534 A |
+| RMS delta-current | 0.00616075845 A |
+| Control energy | $7.590988942\times10^{-5}\ \mathrm{A^2s}$ |
+| Absolute effort | $1.377040192\times10^{-3}\ \mathrm{A\,s}$ |
+| Current total variation | 0.08115185265 A |
+| RMSE | 0.1035943620 mm |
+| MAE | 0.01624891776 mm |
+| IAE | $3.249783553\times10^{-5}\ \mathrm{m\,s}$ |
+| ISE | $2.146358367\times10^{-8}\ \mathrm{m^2\,s}$ |
+| ITAE | $7.540764914\times10^{-7}\ \mathrm{m\,s^2}$ |
+
+The validation checks were:
+
+```text
+Finite signals: PASS
+Tracking: PASS
+Sliding condition: PASS
+Current limits: PASS
+Signal connections: PASS
+Independent/Simulink agreement: PASS
+```
+
+### 5.17 SMC Interpretation
+
+Under nominal conditions, SMC gives the shortest settling time, approximately zero overshoot, no actuator saturation, and the lowest applied control energy among the three controllers evaluated so far.
+
+This result does not yet establish robustness. The nominal controller uses the exact plant parameters and directly available velocity. Parameter uncertainty, disturbances, noise, sampling effects, and practical chattering must be evaluated separately.
+
+The current total-variation metric is retained as an initial chattering indicator, but it is not a formal robustness or hardware-feasibility measure.
+
+### 5.18 Standardized Nominal Comparison
+
+All three controllers were evaluated using identical numerical and physical conditions.
+
+| Metric | PID | LQI | SMC |
+|---|---:|---:|---:|
+| Rise time (s) | 0.010554 | 0.076322 | 0.048937 |
+| Settling time (s) | 0.732572 | 0.525291 | 0.092026 |
+| Overshoot (%) | 9.8495 | 16.2353 | Approximately 0 |
+| Steady-state error (mm) | $4.15\times10^{-5}$ | $1.18\times10^{-7}$ | Negligible |
+| RMSE (mm) | 0.105833 | 0.122083 | 0.103594 |
+| MAE (mm) | 0.044293 | 0.041075 | 0.016249 |
+| IAE (m·s) | $8.86\times10^{-5}$ | $8.21\times10^{-5}$ | $3.25\times10^{-5}$ |
+| ITAE (m·s²) | $2.04\times10^{-5}$ | $1.30\times10^{-5}$ | $7.54\times10^{-7}$ |
+| Maximum current (A) | 1.000000 | 0.539288 | 0.394522 |
+| Minimum current (A) | 0.085913 | 0.312855 | 0.316651 |
+| Saturation duration (s) | 0.001335 | 0 | 0 |
+| RMS delta-current (A) | 0.024207 | 0.006595 | 0.006161 |
+| Control energy (A²·s) | $1.172\times10^{-3}$ | $8.698\times10^{-5}$ | $7.591\times10^{-5}$ |
+
+Nominally, PID has the fastest rise but the longest settling time and highest control effort. LQI avoids saturation and reduces effort but has the largest overshoot. SMC provides the best nominal settling, overshoot, tracking-error indices, and control-energy performance.
+
+No robustness ranking is made at this stage.
+
+### 5.19 SMC Files
+
+| File | Purpose |
+|---|---|
+| `Controllers/SMC/design_smc.m` | Nonlinear SMC design and independent nominal validation |
+| `Controllers/SMC/setup_smc_simulation.m` | Load SMC parameters and Simulink initial conditions |
+| `Controllers/SMC/analyze_smc_nonlinear.m` | Analyze the nonlinear Simulink response |
+| `Controllers/SMC/SMC_simulink_nonlinear.slx` | Final nonlinear SMC Simulink model |
+| `Controllers/SMC/smc_final.mat` | SMC parameters and independent validation data |
+| `Controllers/SMC/smc_nominal_results.mat` | Standardized nonlinear Simulink results |
+
 ---
 
 ## 6. Current Status and Next Steps
@@ -591,42 +792,43 @@ The plant MATLAB Function must not calculate or output `i_out`, `z_out`, or `e_o
 - [x] Phase 2.4: Linearization and eigenvalue analysis
 - [x] Phase 2.5: Controllability and observability analysis
 - [x] Phase 2.6: Nonlinear Simulink plant construction
-- [x] Phase 3.1: PID design investigation
-- [x] Phase 3.2: Final PID configuration
-- [x] Phase 3.3: Nonlinear nominal PID validation
-- [x] Phase 3.4: LQI design using the augmented linear model
-- [x] Phase 3.5: Nominal linear LQI validation
-- [x] Phase 3.6: Nonlinear Simulink LQI implementation
-- [x] Phase 3.7: Nonlinear nominal LQI validation
-- [x] Phase 3.8: Common metric extraction for PID and LQI
+- [x] Phase 3.1: Final PID design and nominal nonlinear validation
+- [x] Phase 3.2: LQI design and nominal linear validation
+- [x] Phase 3.3: LQI nonlinear Simulink implementation and validation
+- [x] Phase 3.4: Nonlinear SMC design and independent validation
+- [x] Phase 3.5: SMC nonlinear Simulink implementation and validation
+- [x] Phase 3.6: Common solver standardization
+- [x] Phase 3.7: PID and LQI solver-sensitivity rerun
+- [x] Phase 3.8: Standardized nominal comparison of PID, LQI, and SMC
 
 ### 6.2 Current Limitations
 
-- The plant model currently neglects coil resistance, inductance, actuator delay, and sensor dynamics.
+- The plant model neglects coil resistance, inductance, voltage dynamics, actuator delay, and sensor dynamics.
 - The nominal current limit of 1 A must be confirmed against the intended hardware or reference setup.
-- Velocity is directly available from the simulation state; a practical implementation may require a velocity sensor or observer.
-- PID and LQI have only been evaluated under nominal conditions.
-- Robustness under parameter uncertainty, external disturbance, and measurement noise has not yet been evaluated.
+- Velocity is directly available from the simulation state; practical implementation may require a sensor or observer.
+- PID, LQI, and SMC have only been evaluated under nominal conditions.
+- The current SMC law uses exact nominal plant parameters.
+- SMC chattering under measurement noise and discrete implementation has not yet been evaluated.
+- Robustness under parameter uncertainty, external disturbance, measurement noise, and combined scenarios remains untested.
+- The formal SMC Lyapunov argument and uncertainty-bound conditions must be documented.
 - The QRI definition and weighting method have not yet been finalized.
-- The LQI controller was designed around the nominal equilibrium point $x_0=8$ mm. Large reference changes should be evaluated separately.
 
 ### 6.3 Next Tasks
 
-- [ ] Design the SMC controller using the same nonlinear plant.
-- [ ] Provide a Lyapunov-based stability argument for SMC.
-- [ ] Validate SMC under nominal conditions.
-- [ ] Compare PID, LQI, and SMC using identical metrics.
-- [ ] Define parameter-uncertainty scenarios.
-- [ ] Define external-disturbance scenarios.
-- [ ] Define measurement-noise scenarios.
-- [ ] Run separate robustness experiments for PID, LQI, and SMC.
-- [ ] Develop Adaptive Fuzzy-SMC as the main intelligent controller.
+- [ ] Write the formal SMC reaching-condition and Lyapunov stability argument.
+- [ ] Define the admissible mass and magnetic-constant uncertainty ranges.
+- [ ] Define external-disturbance profiles.
+- [ ] Define measurement-noise levels and filtering assumptions.
+- [ ] Develop Adaptive Fuzzy-SMC using the validated SMC as the baseline.
+- [ ] Validate Adaptive Fuzzy-SMC under nominal conditions.
+- [ ] Run separate robustness experiments for PID, LQI, SMC, and Adaptive Fuzzy-SMC.
+- [ ] Run combined uncertainty, disturbance, and noise scenarios.
 - [ ] Define and validate QRI and Safe Operating Region rules.
 - [ ] Develop the GUI if time permits.
 
 ### 6.4 Next Micro-Task
 
-**Design and validate the SMC controller using the same nonlinear Maglev plant, initial conditions, reference, current limits, and performance metrics used for PID and LQI.**
+**Document the SMC Lyapunov/reaching-condition derivation and then design the Adaptive Fuzzy-SMC controller using the validated nonlinear SMC as the baseline.**
 
 ---
 
