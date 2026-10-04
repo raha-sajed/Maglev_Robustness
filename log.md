@@ -5,7 +5,7 @@
 **Institution:** K. N. Toosi 
 **Supervisor:** Dr. Hamid Khaloozadeh
 **Start Date:** 12 September 2026
-**Last Updated:** 26 September 2026
+**Last Updated:** 3 October 2026
 
 ---
 
@@ -15,9 +15,12 @@
 2. [Phase 0: Project Setup](#2-phase-0-project-setup)
 3. [Phase 1: Literature Review](#3-phase-1-literature-review)
 4. [Phase 2: Mathematical Modeling and Analysis](#4-phase-2-mathematical-modeling-and-analysis)
-5. [Phase 3: Controller Design](#5-phase-3-controller-design)
-6. [Current Status and Next Steps](#6-current-status-and-next-steps)
-7. [References](#appendix-a-references)
+5. [Controller Design and Nominal Validation](#5-phase-3-controller-design)
+6. [Current Project Status](#6-current-project-status)
+7. [Detailed Continuation Plan](#7-detailed-continuation-plan)
+8. [References](#appendix-a-references)
+9. [Reviewed Project Artifacts](#appendix-b-reviewed-project-artifacts)
+10. [Reproducibility Record](#appendix-c-reproducibility-record)
 
 ---
 
@@ -69,26 +72,52 @@ Maglev_Robustness/
 │   ├── maglev_ode.m
 │   ├── test_open_loop.m
 │   ├── linearize_system.m
-│   └── check_controllability_observability.m
+│   ├── check_controllability_observability.m
+│   └── maglev_dynamics_simulink.m
 ├── Controllers/
 │   ├── PID/
 │   │   ├── design_pid_final.m
+│   │   ├── setup_pid_simulation.m
 │   │   ├── analyze_pid_nonlinear.m
 │   │   ├── pid_final.mat
-│   │   └── pid_simulink_nonlinear.slx
+│   │   ├── pid_nominal_results.mat
+│   │   ├── pid_simulink_nonlinear.slx
+│   │   └── Archive/
 │   ├── LQR/
 │   │   ├── design_lqi.m
 │   │   ├── validate_lqi_nonlinear.m
 │   │   ├── analyze_lqi_nonlinear.m
 │   │   ├── lqi_final.mat
-│   │   └── lqi_simulink_nonlinear.slx
+│   │   ├── lqi_nominal_results.mat
+│   │   ├── lqi_simulink_nonlinear.slx
+│   │   └── Archive/
 │   ├── SMC/
 │   │   ├── design_smc.m
 │   │   ├── setup_smc_simulation.m
+│   │   ├── smc_controller_scalar.m
 │   │   ├── analyze_smc_nonlinear.m
+│   │   ├── verify_smc_stability.m
+│   │   ├── SMC_STABILITY_PROOF.md
 │   │   ├── smc_final.mat
+│   │   ├── smc_nominal_results.mat
+│   │   ├── smc_stability_report.mat
+│   │   ├── smc_stability_summary.csv
+│   │   ├── smc_stability_verification.png
 │   │   └── SMC_simulink_nonlinear.slx
 │   └── Adaptive_Fuzzy_SMC/
+│       ├── AFSMC_DERIVATION.md
+│       ├── design_afsmc.m
+│       ├── afsmc_fuzzy_basis.m
+│       ├── afsmc_controller_simulink.m
+│       ├── setup_afsmc_simulation.m
+│       ├── analyze_afsmc_nonlinear.m
+│       ├── finalize_afsmc_nominal.m
+│       ├── AFSMC_simulink_nonlinear.slx
+│       ├── afsmc_final.mat
+│       ├── afsmc_initial_design.mat
+│       ├── afsmc_nominal_simulink_results.mat
+│       ├── afsmc_nominal_summary.csv
+│       └── Archive/
 ├── Experiments/
 │   ├── rerun_pid_lqi_nominal.m
 │   ├── pid_lqi_nominal_standardized_results.mat
@@ -96,7 +125,8 @@ Maglev_Robustness/
 ├── Results/
 │   ├── PID/
 │   ├── LQI/
-│   └── SMC/
+│   ├── SMC/
+│   └── AFSMC/
 ├── Report/
 ├── GUI/
 ├── Scripts/
@@ -767,82 +797,1424 @@ Nominally, PID has the fastest rise but the longest settling time and highest co
 
 No robustness ranking is made at this stage.
 
-### 5.19 SMC Files
+### 5.19 Formal SMC Lyapunov and Reaching Verification
 
-| File | Purpose |
-|---|---|
-| `Controllers/SMC/design_smc.m` | Nonlinear SMC design and independent nominal validation |
-| `Controllers/SMC/setup_smc_simulation.m` | Load SMC parameters and Simulink initial conditions |
-| `Controllers/SMC/analyze_smc_nonlinear.m` | Analyze the nonlinear Simulink response |
-| `Controllers/SMC/SMC_simulink_nonlinear.slx` | Final nonlinear SMC Simulink model |
-| `Controllers/SMC/smc_final.mat` | SMC parameters and independent validation data |
-| `Controllers/SMC/smc_nominal_results.mat` | Standardized nonlinear Simulink results |
+After the nominal ODE and Simulink validations, the SMC was checked against
+its analytical reaching law. The verification used:
+
+```text
+lambda = 50 s^-1
+eta    = 2 m/s^2
+phi    = 1e-4 m/s
+```
+
+The tracking error and sliding surface are:
+
+$$
+e=x-x_{\mathrm{ref}}
+$$
+
+$$
+s=\dot e+\lambda e=v+\lambda e.
+$$
+
+For a constant reference,
+
+$$
+\dot s=\ddot{x}+\lambda v.
+$$
+
+The selected reaching law is:
+
+$$
+\dot s=-\eta\operatorname{sat}\left(\frac{s}{\phi}\right).
+$$
+
+Solving the nonlinear Maglev equation for the nonnegative current command
+gives:
+
+$$
+i_{\mathrm{cmd}}=
+\sqrt{
+\frac{mx^2}{k}
+\left[
+g+\lambda v+
+\eta\operatorname{sat}\left(\frac{s}{\phi}\right)
+\right]
+}.
+$$
+
+The physical current is:
+
+$$
+i=\operatorname{sat}(i_{\mathrm{cmd}},0,1).
+$$
+
+#### 5.19.1 Sliding-manifold dynamics
+
+On the ideal sliding manifold, $s=0$, so:
+
+$$
+\dot e=-\lambda e.
+$$
+
+Therefore:
+
+$$
+e(t)=e(0)e^{-\lambda t}.
+$$
+
+Because $\lambda>0$, the tracking error is exponentially stable after the
+trajectory reaches the sliding manifold.
+
+#### 5.19.2 Lyapunov proof
+
+Choose:
+
+$$
+V=\frac{1}{2}s^2.
+$$
+
+Then:
+
+$$
+\dot V=s\dot s
+=-\eta s\operatorname{sat}\left(\frac{s}{\phi}\right).
+$$
+
+Outside the boundary layer, $|s|\geq\phi$, and:
+
+$$
+\dot V=-\eta|s|<0.
+$$
+
+Inside the boundary layer, $|s|<\phi$, and:
+
+$$
+\dot V=-\frac{\eta}{\phi}s^2\leq0.
+$$
+
+This establishes nominal convergence of the sliding variable, provided that
+the square-root argument is nonnegative and actuator saturation does not
+modify the derived reaching law.
+
+#### 5.19.3 Reaching-time bound
+
+The initial sliding variable is:
+
+$$
+s(0)=v(0)+\lambda[x(0)-x_{\mathrm{ref}}]
+=50(0.009-0.008)
+=0.05\ \mathrm{m/s}.
+$$
+
+The theoretical time required to enter the boundary layer satisfies:
+
+$$
+T_r\leq\frac{|s(0)|-\phi}{\eta}.
+$$
+
+For the final parameters:
+
+$$
+T_r\leq
+\frac{0.05-0.0001}{2}
+=0.02495\ \mathrm{s}.
+$$
+
+The numerical verification produced:
+
+| Verification quantity | Result |
+|---|---:|
+| Initial $|s|$ | $5.000000000\times10^{-2}\ \mathrm{m/s}$ |
+| Final $|s|$ | $4.499782410\times10^{-12}\ \mathrm{m/s}$ |
+| Theoretical reaching-time upper bound | $0.02495000000\ \mathrm{s}$ |
+| Measured reaching time | $0.02495021398\ \mathrm{s}$ |
+| Reaching-law residual | $5.261144299\times10^{-15}\ \mathrm{m/s^2}$ |
+| Maximum $\dot V$ outside the layer | $-2.009357118\times10^{-4}$ |
+| Minimum current radicand | $0.1002676344\ \mathrm{A^2}$ |
+| Current-command range | $0.316650650$ to $0.394521958\ \mathrm{A}$ |
+
+The theoretical and measured reaching times differ by approximately
+$2.14\times10^{-7}$ s, which is consistent with numerical solver resolution.
+The reaching-law residual is at floating-point roundoff level.
+
+```text
+Nominal Lyapunov verification: PASS
+Nominal reaching condition:   PASS
+Input-radicand feasibility:   PASS
+Current-limit feasibility:    PASS
+```
+
+The verification plot confirms:
+
+- rapid convergence of $s$ into the boundary layer;
+- monotonic decay of the Lyapunov function;
+- nonpositive model-based $\dot V$;
+- reaching-law residual at numerical precision.
+
+### 5.20 Conservative Parametric-Uncertainty Certificate
+
+The controller uses nominal parameters $m_n$, $k_n$, and $g_n$, while the
+actual plant may contain $m_a$, $k_a$, and $g_a$. Define:
+
+$$
+\rho=
+\frac{k_a/m_a}{k_n/m_n}
+=\frac{k_a m_n}{m_a k_n}.
+$$
+
+When the nominal current command is applied to the uncertain plant, the
+sliding dynamics can be written as:
+
+$$
+\dot s=
+d-\rho\eta\operatorname{sat}\left(\frac{s}{\phi}\right),
+$$
+
+where:
+
+$$
+d=
+g_a-\rho g_n+(1-\rho)\lambda v.
+$$
+
+If:
+
+$$
+\rho\geq\rho_{\min}>0,
+\qquad
+|d|\leq d_{\max},
+$$
+
+then, outside the boundary layer:
+
+$$
+\dot V
+\leq
+-|s|\left(\rho_{\min}\eta-d_{\max}\right).
+$$
+
+The sufficient robust-reaching condition is:
+
+$$
+\rho_{\min}\eta>d_{\max}.
+$$
+
+The robustness margin is:
+
+$$
+\mu=\rho_{\min}\eta-d_{\max}.
+$$
+
+#### 5.20.1 Declared preliminary envelope
+
+The first conservative analytical study used:
+
+| Quantity | Declared value |
+|---|---:|
+| Mass uncertainty | $\pm20\%$ |
+| Magnetic-constant uncertainty | $\pm20\%$ |
+| Gravity uncertainty | $0\%$ |
+| Position envelope | $6$ to $10\ \mathrm{mm}$ |
+| Velocity envelope | $\pm0.05\ \mathrm{m/s}$ |
+| Required strict margin $\alpha$ | $0.2\ \mathrm{m/s^2}$ |
+
+The corner analysis produced:
+
+| Quantity | Result |
+|---|---:|
+| $\rho_{\min}$ | $0.666666667$ |
+| $\rho_{\max}$ | $1.500000000$ |
+| $d_{\max}$ | $6.155000000\ \mathrm{m/s^2}$ |
+| Current $\eta$ | $2\ \mathrm{m/s^2}$ |
+| Current robust margin $\mu$ | $-4.821666667\ \mathrm{m/s^2}$ |
+| Required $\eta$ for $\alpha=0.2$ | $9.532500000\ \mathrm{m/s^2}$ |
+| Maximum feasible $\eta$ in the envelope | $7.310000000\ \mathrm{m/s^2}$ |
+
+Therefore:
+
+```text
+Current eta robust certificate: FAIL
+Required eta feasible:          FAIL
+```
+
+This result does **not** invalidate the nominal SMC. It shows that the fixed
+gain $\eta=2$ cannot formally certify the entire simultaneous $\pm20\%$
+uncertainty envelope.
+
+Blindly increasing $\eta$ is not acceptable. The square-root feasibility
+condition requires:
+
+$$
+g+\lambda v+\eta\sigma\geq0,
+\qquad -1\leq\sigma\leq1.
+$$
+
+At the worst declared lower corner:
+
+$$
+\eta\leq g-\lambda v_{\max}=7.31\ \mathrm{m/s^2}.
+$$
+
+The conservatively required gain, $9.5325\ \mathrm{m/s^2}$, exceeds this
+limit. Consequently, no single fixed symmetric reaching gain can certify the
+complete preliminary envelope without changing the controller structure or
+narrowing the certified operating region.
+
+Under the same state envelope, with equal simultaneous percentage bounds on
+$m$ and $k$ and fixed gravity:
+
+- the current $\eta=2$ has a zero-margin certificate up to approximately
+  $\pm6.64\%$;
+- with the selected strict margin $\alpha=0.2\ \mathrm{m/s^2}$, the
+  certificate is approximately $\pm6.0\%$.
+
+These percentages are analytical sufficient bounds, not measured failure
+points. Simulations at larger uncertainties may still succeed but must not be
+reported as formally guaranteed.
+
+### 5.21 SMC Baseline Decision
+
+The nominal SMC baseline is now frozen as:
+
+```matlab
+lambda = 50;
+eta    = 2;
+phi    = 1e-4;
+```
+
+The baseline will not be retuned solely to force a PASS for the preliminary
+$\pm20\%$ certificate. It remains the fixed-gain nonlinear comparator for the
+future robustness experiments.
+
+The research interpretation is:
+
+1. Nominal stability and reaching are analytically and numerically verified.
+2. The current fixed-gain law has a limited conservative uncertainty
+   certificate.
+3. Wider uncertainty ranges will be treated as robustness experiments.
+4. Adaptive Fuzzy-SMC will be designed to estimate or compensate the lumped
+   uncertainty without requiring an infeasibly large fixed reaching gain.
+
+### 5.22 Final SMC and Verification Files
+
+| File | Status | Purpose |
+|---|---|---|
+| `Controllers/SMC/design_smc.m` | Active source | SMC design and independent nonlinear nominal validation |
+| `Controllers/SMC/setup_smc_simulation.m` | Active source | Load final SMC parameters and initial conditions |
+| `Controllers/SMC/smc_controller_scalar.m` | Active source/reference | Scalar MATLAB Function implementation for Simulink |
+| `Controllers/SMC/analyze_smc_nonlinear.m` | Active source | Standardized Simulink analysis and consistency checks |
+| `Controllers/SMC/SMC_simulink_nonlinear.slx` | Active model | Final nonlinear SMC Simulink model |
+| `Controllers/SMC/smc_final.mat` | Generated baseline data | Final SMC parameters and independent validation trajectory |
+| `Controllers/SMC/smc_nominal_results.mat` | Generated result | Standardized nonlinear Simulink result |
+| `Controllers/SMC/verify_smc_stability.m` | Active verification | Lyapunov, reaching, uncertainty, and feasibility checks |
+| `Controllers/SMC/SMC_STABILITY_PROOF.md` | Active documentation | Formal derivation and interpretation |
+| `Controllers/SMC/smc_stability_report.mat` | Generated result | Complete verification report structure |
+| `Controllers/SMC/smc_stability_summary.csv` | Generated result | Compact PASS/FAIL verification summary |
+| `Controllers/SMC/smc_stability_verification.png` | Generated figure | Verification plots for $s$, $V$, $\dot V$, and residual |
 
 ---
 
-## 6. Current Status and Next Steps
+### 5.23 Adaptive Fuzzy-SMC Design Choice
 
-### 6.1 Completed
+The principal intelligent controller was implemented as an **Adaptive Fuzzy
+Approximator-Based Sliding Mode Controller**. The nonlinear analytical Maglev
+plant remains unchanged. The fuzzy system does not replace the complete plant
+model; it estimates a lumped matched-uncertainty term inside the SMC law.
 
-- [x] Phase 0: Project setup and version control
-- [x] Phase 1: Initial literature review and gap identification
-- [x] Phase 2.1: Nonlinear model implementation
-- [x] Phase 2.2: Equilibrium-point calculation
-- [x] Phase 2.3: Open-loop instability verification
-- [x] Phase 2.4: Linearization and eigenvalue analysis
-- [x] Phase 2.5: Controllability and observability analysis
-- [x] Phase 2.6: Nonlinear Simulink plant construction
-- [x] Phase 3.1: Final PID design and nominal nonlinear validation
-- [x] Phase 3.2: LQI design and nominal linear validation
-- [x] Phase 3.3: LQI nonlinear Simulink implementation and validation
-- [x] Phase 3.4: Nonlinear SMC design and independent validation
-- [x] Phase 3.5: SMC nonlinear Simulink implementation and validation
-- [x] Phase 3.6: Common solver standardization
-- [x] Phase 3.7: PID and LQI solver-sensitivity rerun
-- [x] Phase 3.8: Standardized nominal comparison of PID, LQI, and SMC
+This architecture differs from fuzzy-inversion control. In fuzzy inversion, a
+fuzzy model of the electromagnetic acceleration surface is identified as a
+function of current and gap and then inverted to obtain the required current.
+In the present project, the nominal analytical inverse is retained and the
+adaptive fuzzy system compensates residual parameter mismatch and matched
+disturbance.
 
-### 6.2 Current Limitations
+This choice preserves:
 
-- The plant model neglects coil resistance, inductance, voltage dynamics, actuator delay, and sensor dynamics.
-- The nominal current limit of 1 A must be confirmed against the intended hardware or reference setup.
-- Velocity is directly available from the simulation state; practical implementation may require a sensor or observer.
-- PID, LQI, and SMC have only been evaluated under nominal conditions.
-- The current SMC law uses exact nominal plant parameters.
-- SMC chattering under measurement noise and discrete implementation has not yet been evaluated.
-- Robustness under parameter uncertainty, external disturbance, measurement noise, and combined scenarios remains untested.
-- The formal SMC Lyapunov argument and uncertainty-bound conditions must be documented.
-- The QRI definition and weighting method have not yet been finalized.
+- the same nonlinear plant for PID, LQI, SMC, and AFSMC;
+- direct comparability with the validated fixed-gain SMC;
+- a compact Lyapunov-based adaptive structure;
+- explicit current and radicand feasibility checks.
 
-### 6.3 Next Tasks
+### 5.24 AFSMC Architecture
 
-- [ ] Write the formal SMC reaching-condition and Lyapunov stability argument.
-- [ ] Define the admissible mass and magnetic-constant uncertainty ranges.
-- [ ] Define external-disturbance profiles.
-- [ ] Define measurement-noise levels and filtering assumptions.
-- [ ] Develop Adaptive Fuzzy-SMC using the validated SMC as the baseline.
-- [ ] Validate Adaptive Fuzzy-SMC under nominal conditions.
-- [ ] Run separate robustness experiments for PID, LQI, SMC, and Adaptive Fuzzy-SMC.
-- [ ] Run combined uncertainty, disturbance, and noise scenarios.
-- [ ] Define and validate QRI and Safe Operating Region rules.
-- [ ] Develop the GUI if time permits.
+For a constant reference:
 
-### 6.4 Next Micro-Task
+$$
+e=x-x_{\mathrm{ref}},
+\qquad
+s=v+\lambda e.
+$$
 
-**Document the SMC Lyapunov/reaching-condition derivation and then design the Adaptive Fuzzy-SMC controller using the validated nonlinear SMC as the baseline.**
+The selected sliding-surface gain is:
+
+$$
+\lambda=50\ \mathrm{s^{-1}}.
+$$
+
+The actual uncertain plant can be written as:
+
+$$
+\ddot x
+=
+g_a-\frac{k_a}{m_a}\frac{i^2}{x^2}+d_a(t).
+$$
+
+Using nominal parameters $m_n$, $k_n$, and $g_n$, define:
+
+$$
+\rho=
+\frac{k_a/m_a}{k_n/m_n}.
+$$
+
+The nominal magnetic-acceleration command is:
+
+$$
+a_c
+=
+g_n+\lambda v+\hat\Delta
++k_s\operatorname{sat}\left(\frac{s}{\phi}\right).
+$$
+
+The current command is:
+
+$$
+i_{\mathrm{cmd}}
+=
+\sqrt{
+\frac{m_nx^2}{k_n}a_c
+}.
+$$
+
+The lumped uncertainty is approximated by:
+
+$$
+\hat\Delta=\hat\theta^\mathsf{T}\xi(e,s),
+$$
+
+where $\xi$ is a normalized nine-rule Takagi–Sugeno fuzzy basis.
+
+#### 5.24.1 Fuzzy basis
+
+The fuzzy approximator uses two normalized inputs:
+
+```text
+position error e
+sliding variable s
+```
+
+Initial scaling:
+
+```text
+e_scale = 1e-3 m
+s_scale = 5e-2 m/s
+```
+
+Each input has three Gaussian membership functions:
+
+```text
+Negative, Zero, Positive
+centers = [-1, 0, 1]
+sigma = 0.6
+```
+
+This gives a 3-by-3 rule base with nine adaptive consequent parameters.
+
+#### 5.24.2 Adaptive law
+
+The initial adaptive law is:
+
+$$
+\dot{\hat\theta}
+=
+\operatorname{Proj}
+\left(
+\hat\theta,\Gamma\xi s
+\right),
+$$
+
+with:
+
+```text
+Gamma = 1000
+theta_min = -6 m/s^2
+theta_max =  8 m/s^2
+```
+
+Projection prevents parameter drift outside the declared feasible set. The
+initial parameter vector is zero.
+
+The residual robust term uses:
+
+```text
+k_s = 1 m/s^2
+phi = 1e-4 m/s
+```
+
+This $k_s$ is distinct from the fixed-gain SMC parameter $\eta=2$.
+
+#### 5.24.3 Lyapunov basis
+
+Assume:
+
+$$
+\Delta
+=
+\theta^{*\mathsf{T}}\xi+\varepsilon,
+\qquad
+|\varepsilon|\leq\bar\varepsilon.
+$$
+
+With:
+
+$$
+\tilde\theta=\theta^*-\hat\theta,
+$$
+
+the uncertain sliding dynamics are:
+
+$$
+\dot s
+=
+\rho
+\left[
+\tilde\theta^\mathsf{T}\xi+\varepsilon
+-k_s\operatorname{sat}\left(\frac{s}{\phi}\right)
+\right].
+$$
+
+For constant $\rho>0$, use:
+
+$$
+V
+=
+\frac{1}{2\rho}s^2
++
+\frac{1}{2}
+\tilde\theta^\mathsf{T}
+\Gamma^{-1}
+\tilde\theta.
+$$
+
+The adaptation law cancels the parameter-error cross term. Outside the
+boundary layer:
+
+$$
+\dot V
+\leq
+-\left(k_s-\bar\varepsilon\right)|s|.
+$$
+
+Therefore a sufficient condition is:
+
+$$
+k_s>\bar\varepsilon.
+$$
+
+Inside the boundary layer, the result is uniform ultimate boundedness with
+the conservative bound:
+
+$$
+|s|
+\leq
+\frac{\phi\bar\varepsilon}{k_s}.
+$$
+
+The proof assumes positive gap, positive radicand, inactive current
+saturation, bounded approximation error, and ideal parameters inside the
+projection set.
+
+### 5.25 Independent AFSMC Nonlinear Validation
+
+The AFSMC was first implemented as an independent nonlinear `ode45`
+simulation. This stage was completed before Simulink construction.
+
+Common nominal conditions:
+
+```text
+x(0) = 9 mm
+v(0) = 0 m/s
+x_ref = 8 mm
+simulation time = 2 s
+current limits = [0, 1] A
+
+solver = ode45
+MaxStep = 1e-3
+RelTol = 1e-8
+AbsTol = 1e-10
+```
+
+Independent nominal results:
+
+| Metric | Result |
+|---|---:|
+| Rise time | 0.0556914558 s |
+| Settling time | 0.102882254 s |
+| Overshoot | 0.0227527189% |
+| Steady-state position | 7.999781057 mm |
+| Absolute steady-state error | $2.189425841\times10^{-4}$ mm |
+| Maximum position | 9.000000000 mm |
+| Minimum position | 7.999772473 mm |
+| Final $|s|$ | $1.091426805\times10^{-5}$ m/s |
+| Reaching time | 0.0420347957 s |
+| Estimated $\Delta$ range | 0 to 0.237974700 m/s² |
+| Adaptive-parameter range | -0.000288155 to 0.487060007 m/s² |
+| Final parameter-vector norm | 0.592287652 |
+| Projection duration | 0 s |
+| Maximum current | 0.377449695 A |
+| Minimum current | 0.317961187 A |
+| Saturation duration | 0 s |
+| Minimum radicand | $1.010993165\times10^{-1}$ A² |
+| Radicand-clip duration | 0 s |
+| RMS delta-current | 0.00607799531 A |
+| Control energy | $7.388405407\times10^{-5}$ A²·s |
+| Absolute effort | $1.731424342\times10^{-3}$ A·s |
+| Current total variation | 0.06127673961 A |
+| RMSE | 0.1203335206 mm |
+| MAE | 0.02090251333 mm |
+| IAE | $4.180502666\times10^{-5}$ m·s |
+| ISE | $2.896031237\times10^{-8}$ m²·s |
+| ITAE | $1.564137940\times10^{-6}$ m·s² |
+
+Validation:
+
+```text
+Finite signals:         PASS
+Positive gap:           PASS
+Tracking:               PASS
+Sliding condition:      PASS
+Applied current limits: PASS
+Raw current limits:     PASS
+Radicand feasibility:   PASS
+Parameter bounds:       PASS
+Overall nominal Gate:   PASS
+```
+
+### 5.26 AFSMC Simulink Implementation
+
+The final AFSMC Simulink model contains two continuous state groups:
+
+1. mechanical state $[x;v]$;
+2. adaptive consequent vector $\hat\theta\in\mathbb{R}^9$.
+
+The architecture uses:
+
+- the same nonlinear plant used by the other controllers;
+- a vector Integrator for $[x;v]$;
+- a Demux for position and velocity;
+- a dedicated AFSMC MATLAB Function block;
+- a nine-dimensional `Theta_Integrator`;
+- a 15-element controller-configuration vector;
+- an external current Saturation block;
+- Timeseries logging for all validation signals.
+
+The functional controller outputs are:
+
+```text
+i_cmd      -> current Saturation -> nonlinear plant
+theta_dot  -> Theta_Integrator -> theta_hat feedback
+```
+
+Diagnostic outputs are:
+
+```text
+e_out
+s_out
+delta_hat_out
+radicand_out
+projection_out
+```
+
+The acceleration-command diagnostic is terminated because it is not required
+by the final analysis.
+
+### 5.27 AFSMC Nonlinear Simulink Validation
+
+The standardized nonlinear Simulink results were:
+
+| Metric | Result |
+|---|---:|
+| Rise time | 0.0556960971 s |
+| Settling time | 0.102882749 s |
+| Overshoot | 0.0227527192% |
+| Steady-state position | 7.999781057 mm |
+| Absolute steady-state error | $2.189425554\times10^{-4}$ mm |
+| Maximum position | 9.000000000 mm |
+| Minimum position | 7.999772473 mm |
+| Final $|s|$ | $1.091427939\times10^{-5}$ m/s |
+| Reaching time | 0.0420358395 s |
+| Estimated $\Delta$ range | 0 to 0.237955086 m/s² |
+| Adaptive-parameter range | -0.000288155 to 0.487060007 m/s² |
+| Final parameter-vector norm | 0.592287652 |
+| Projection duration | 0 s |
+| Maximum current | 0.377449695 A |
+| Minimum current | 0.317962020 A |
+| Saturation duration | 0 s |
+| Minimum radicand | $1.010998464\times10^{-1}$ A² |
+| Radicand-clip duration | 0 s |
+| RMS delta-current | 0.00607806058 A |
+| Control energy | $7.388564095\times10^{-5}$ A²·s |
+| Absolute effort | $1.731359019\times10^{-3}$ A·s |
+| Current total variation | 0.06118931376 A |
+| RMSE | 0.1203310777 mm |
+| MAE | 0.02090180209 mm |
+| IAE | $4.180360417\times10^{-5}$ m·s |
+| ISE | $2.895913650\times10^{-8}$ m²·s |
+| ITAE | $1.564028232\times10^{-6}$ m·s² |
+
+Signal consistency:
+
+```text
+max|e-(x-x_ref)|       = 0
+max|s-(v+lambda*e)|    = 0
+max|i-sat(i_cmd)|      = 0
+max|DeltaHat-theta*xi| = 4.163336342e-17
+```
+
+Independent/Simulink differences:
+
+```text
+Maximum position difference = 9.995049840e-10 m
+Maximum current difference  = 7.773910826e-08 A
+Maximum theta difference    = 2.228029428e-10
+```
+
+Final validation:
+
+```text
+Finite signals:         PASS
+Positive gap:           PASS
+Tracking:               PASS
+Sliding condition:      PASS
+Applied current limits: PASS
+Raw current limits:     PASS
+Radicand feasibility:   PASS
+Parameter bounds:       PASS
+Signal connections:     PASS
+ODE/Simulink agreement: PASS
+Overall Simulink Gate:  PASS
+```
+
+The extremely small trajectory, current, and parameter differences confirm
+that the Simulink model implements the same equations as the independent
+`ode45` model.
+
+### 5.28 AFSMC Baseline Freeze
+
+After both nominal Gates passed, the controller was frozen:
+
+```text
+Independent nominal Gate: PASS
+Simulink nominal Gate:    PASS
+ODE/Simulink agreement:   PASS
+```
+
+The frozen parameter source is:
+
+```text
+Controllers/Adaptive_Fuzzy_SMC/afsmc_final.mat
+```
+
+The nominal summary is:
+
+```text
+Controllers/Adaptive_Fuzzy_SMC/afsmc_nominal_summary.csv
+```
+
+No PID, LQI, SMC, or AFSMC gain may be retuned during the common robustness
+campaign unless the change is documented and the entire comparison is rerun.
+
+### 5.29 Standardized Four-Controller Nominal Comparison
+
+| Metric | PID | LQI | SMC | AFSMC |
+|---|---:|---:|---:|---:|
+| Rise time (s) | 0.010554 | 0.076322 | 0.048937 | 0.055696 |
+| Settling time (s) | 0.732572 | 0.525291 | 0.092026 | 0.102883 |
+| Overshoot (%) | 9.8495 | 16.2353 | Approximately 0 | 0.02275 |
+| Steady-state error (mm) | $4.15\times10^{-5}$ | $1.18\times10^{-7}$ | Negligible | $2.19\times10^{-4}$ |
+| RMSE (mm) | 0.105833 | 0.122083 | 0.103594 | 0.120331 |
+| MAE (mm) | 0.044293 | 0.041075 | 0.016249 | 0.020902 |
+| IAE (m·s) | $8.86\times10^{-5}$ | $8.21\times10^{-5}$ | $3.25\times10^{-5}$ | $4.18\times10^{-5}$ |
+| ISE (m²·s) | $2.24\times10^{-8}$ | $2.98\times10^{-8}$ | $2.15\times10^{-8}$ | $2.90\times10^{-8}$ |
+| ITAE (m·s²) | $2.04\times10^{-5}$ | $1.30\times10^{-5}$ | $7.54\times10^{-7}$ | $1.56\times10^{-6}$ |
+| Maximum current (A) | 1.000000 | 0.539288 | 0.394522 | 0.377450 |
+| Minimum current (A) | 0.085913 | 0.312855 | 0.316651 | 0.317962 |
+| Saturation duration (s) | 0.001335 | 0 | 0 | 0 |
+| RMS delta-current (A) | 0.024207 | 0.006595 | 0.006161 | 0.006078 |
+| Control energy (A²·s) | $1.172\times10^{-3}$ | $8.698\times10^{-5}$ | $7.591\times10^{-5}$ | $7.389\times10^{-5}$ |
+| Absolute effort (A·s) | $7.238\times10^{-3}$ | $3.411\times10^{-3}$ | $1.377\times10^{-3}$ | $1.731\times10^{-3}$ |
+| Current total variation (A) | Not yet standardized | Not yet standardized | 0.08115 | 0.06119 |
+
+Nominally, AFSMC is slightly slower than fixed-gain SMC and has somewhat
+larger nominal tracking-error indices. It uses approximately 2.7% less
+control energy and approximately 24.5% lower current total variation than
+SMC. This tradeoff is acceptable at the nominal-design Gate because the main
+purpose of adaptation is robustness under uncertainty, not nominal
+performance dominance.
+
+No robustness ranking is made from the nominal results.
+
+### 5.30 Final AFSMC Files
+
+Active controller sources:
+
+```text
+Controllers/Adaptive_Fuzzy_SMC/
+├── AFSMC_DERIVATION.md
+├── design_afsmc.m
+├── afsmc_fuzzy_basis.m
+├── afsmc_controller_simulink.m
+├── setup_afsmc_simulation.m
+├── analyze_afsmc_nonlinear.m
+├── finalize_afsmc_nominal.m
+├── AFSMC_simulink_nonlinear.slx
+└── afsmc_final.mat
+```
+
+Nominal validation evidence:
+
+```text
+afsmc_initial_design.mat
+afsmc_nominal_simulink_results.mat
+afsmc_nominal_summary.csv
+```
+
+The validation evidence is not obsolete and must not be moved to `Archive/`.
+It may be stored under `Results/AFSMC/Nominal/` after script paths are made
+location-independent.
+
+Only superseded controller code, incomplete models, or the incorrectly named
+`AFSMC_simulink_nonlinearslx.slx` belong in `Archive/`.
+
+---
+
+## 6. Current Project Status
+
+### 6.1 Milestone Summary
+
+| Work package | Status | Evidence |
+|---|---|---|
+| Project structure and parameter initialization | Complete | Reproducible folder structure and `init_params.m` |
+| Nonlinear plant and equilibrium analysis | Complete | ODE, open-loop divergence, equilibrium current |
+| Linearization, controllability, observability | Complete | Full-rank tests and unstable eigenvalue |
+| PID baseline | Complete | Nonlinear Simulink validation and standardized metrics |
+| LQI baseline | Complete | Linear, independent nonlinear, and Simulink validations |
+| SMC nominal design | Complete | Independent nonlinear and Simulink validations |
+| SMC Lyapunov/reaching proof | Complete | Analytical proof and numerical verification |
+| Fixed-gain SMC $\pm20\%$ certificate | Not established | Negative robust margin and infeasible required gain |
+| Adaptive Fuzzy-SMC nominal design | Complete | Derivation, ODE, Simulink, and baseline freeze |
+| Robustness scenario engine | Not started | Scenario definitions and batch runner required |
+| Four-controller robustness comparison | Not started | All nominal baselines are frozen; scenario engine is next |
+| QRI and Safe Operating Region | Not started | Depends on robustness dataset |
+| GUI | Deferred | Optional after core technical results |
+| Final report | In progress | Modeling and baseline sections can already be drafted |
+
+Using the project execution checklist, the validated-work estimate is
+approximately **38 of 70 tasks, or 54%**. This number is a planning indicator;
+the technical Gate status is more important than the percentage.
+
+### 6.2 Completed Checklist
+
+- [x] Create reproducible project directory structure.
+- [x] Define nominal plant parameters and equilibrium conditions.
+- [x] Implement nonlinear ODE model.
+- [x] Demonstrate open-loop instability.
+- [x] Derive and verify the linearized model.
+- [x] Verify controllability and observability.
+- [x] Construct the common nonlinear Simulink plant.
+- [x] Design and validate the final PID baseline.
+- [x] Design and validate the final LQI baseline.
+- [x] Separate $x_0$ from $x_{\mathrm{ref}}$ in the LQI implementation.
+- [x] Standardize solver settings and nominal test conditions.
+- [x] Rerun PID and LQI using the common solver configuration.
+- [x] Design and validate the nonlinear SMC.
+- [x] Verify SMC Simulink signal connections.
+- [x] Complete the standardized nominal PID/LQI/SMC comparison.
+- [x] Derive the SMC sliding-manifold dynamics.
+- [x] Complete the nominal Lyapunov proof.
+- [x] Verify theoretical and measured reaching time.
+- [x] Check current-radicand and actuator feasibility.
+- [x] Derive the conservative parametric-uncertainty condition.
+- [x] Quantify the limitation of the fixed-gain SMC over the preliminary
+  $\pm20\%$ envelope.
+- [x] Derive the Adaptive Fuzzy-SMC architecture and Lyapunov argument.
+- [x] Implement the normalized nine-rule fuzzy basis.
+- [x] Complete independent nonlinear AFSMC validation.
+- [x] Build and wire the AFSMC Simulink model.
+- [x] Verify AFSMC signal consistency and ODE/Simulink agreement.
+- [x] Freeze the final AFSMC nominal parameter set.
+
+### 6.3 Current Technical Limitations
+
+- The plant treats current as the direct control input.
+- Coil resistance, inductance, voltage dynamics, driver bandwidth, and
+  actuator delay are neglected.
+- Sensor dynamics, quantization, and sampling have not been modeled.
+- Velocity is taken directly from the simulation state.
+- The 1 A current limit must eventually be linked to intended hardware or a
+  cited experimental setup.
+- The plant equation becomes singular as $x\rightarrow0$ and is not a
+  contact-impact model.
+- PID, LQI, SMC, and AFSMC have only been compared under nominal conditions.
+- The fixed-gain SMC does not have a formal certificate for simultaneous
+  $\pm20\%$ mass and magnetic-constant uncertainty over the declared state
+  envelope.
+- Chattering has only been assessed using current total variation; frequency
+  content, sampling effects, and noise sensitivity remain untested.
+- AFSMC has only been validated nominally; its adaptive advantage under
+  uncertainty has not yet been quantified.
+- QRI weights and normalization rules have not been frozen.
+- Safe Operating Region rules have not yet been implemented.
+
+### 6.4 Configuration Freeze Before the Robustness Campaign
+
+Before starting the common robustness campaign, the following four-controller
+baseline configuration must be treated as immutable:
+
+```text
+Plant:
+  m = 0.1 kg
+  g = 9.81 m/s^2
+  k = 6.146e-4
+  x0 = 8 mm
+  i0 = 0.319615780 A
+  current limits = [0, 1] A
+
+Nominal experiment:
+  x(0) = 9 mm
+  v(0) = 0
+  x_ref = 8 mm
+  T = 2 s
+
+Solver:
+  ode45
+  MaxStep = 1e-3
+  RelTol = 1e-8
+  AbsTol = 1e-10
+
+SMC:
+  lambda = 50
+  eta = 2
+  phi = 1e-4
+
+AFSMC:
+  lambda = 50
+  residual gain k_s = 1
+  phi = 1e-4
+  Gamma = 1000
+  fuzzy rules = 9
+  theta projection = [-6, 8] m/s^2
+```
+
+Recommended project action:
+
+```text
+Git tag: baseline-pid-lqi-smc-afsmc-nominal-v1
+```
+
+The active `.m`, `.slx`, and parameter `.mat` files should be committed before
+the robustness campaign begins. Generated cache files must remain excluded.
+
+---
+
+## 7. Detailed Continuation Plan
+
+### 7.1 Phase 4: Adaptive Fuzzy-SMC — Completed
+
+The AFSMC work package is complete at the nominal-design Gate. Completed
+deliverables are:
+
+```text
+AFSMC_DERIVATION.md
+design_afsmc.m
+afsmc_fuzzy_basis.m
+afsmc_controller_simulink.m
+setup_afsmc_simulation.m
+analyze_afsmc_nonlinear.m
+finalize_afsmc_nominal.m
+AFSMC_simulink_nonlinear.slx
+afsmc_final.mat
+```
+
+Completed checks:
+
+```text
+Independent nominal Gate: PASS
+Simulink nominal Gate:    PASS
+ODE/Simulink agreement:   PASS
+Parameter boundedness:    PASS
+Current feasibility:      PASS
+Radicand feasibility:     PASS
+```
+
+The controller is frozen. The next engineering objective is not additional
+nominal tuning; it is the common robustness campaign.
+
+### 7.2 Phase 5: Robustness Scenario Specification
+
+All scenarios must be defined before running comparative experiments.
+Controller-specific tuning after viewing robustness results is not allowed
+unless the entire comparison is rerun and the retuning is documented.
+
+#### 7.2.1 Parameter-uncertainty levels
+
+Use a tiered plan:
+
+| Tier | Mass variation | Magnetic-constant variation | Purpose |
+|---|---:|---:|---|
+| Mild | $\pm5\%$ | $\pm5\%$ | Inside the approximate fixed-SMC certificate |
+| Moderate | $\pm10\%$ | $\pm10\%$ | Outside the certificate; practical robustness test |
+| Severe | $\pm20\%$ | $\pm20\%$ | Stress test |
+
+Test separate and combined corner cases:
+
+```text
+m low,  k nominal
+m high, k nominal
+m nominal, k low
+m nominal, k high
+m low,  k high
+m high, k low
+```
+
+The physically worst direction must be determined from results rather than
+assumed.
+
+#### 7.2.2 External disturbances
+
+Define disturbance location and units explicitly. Recommended first choice:
+an additive vertical force $F_d(t)$ in the mechanical equation:
+
+$$
+m\ddot x=
+mg-\frac{ki^2}{x^2}+F_d(t).
+$$
+
+Required profiles:
+
+1. finite-duration pulse;
+2. step load;
+3. sinusoidal disturbance.
+
+Disturbance magnitudes must be reported both in newtons and as a percentage
+of nominal weight $mg$.
+
+#### 7.2.3 Measurement noise
+
+Add noise to measured position, not to the true plant state:
+
+$$
+x_m=x+n_x.
+$$
+
+If velocity is estimated or numerically differentiated, the estimator and
+filter must be identical for all controllers requiring velocity.
+
+Required practices:
+
+- state the noise distribution and standard deviation;
+- use fixed random seeds;
+- run multiple seeds rather than one trace;
+- report both median and worst-case metrics;
+- record filter delay and bandwidth.
+
+Recommended initial Monte Carlo count:
+
+```text
+30 seeds per noise scenario
+```
+
+#### 7.2.4 Combined scenario
+
+After separate tests, create one combined scenario containing:
+
+- parameter uncertainty;
+- external disturbance;
+- measurement noise;
+- current saturation.
+
+Combined testing must not replace the separate experiments because separate
+tests are needed to identify the source of degradation.
+
+### 7.3 Phase 6: Batch Experiment Infrastructure
+
+Create:
+
+```text
+Experiments/
+├── common_experiment_config.m
+├── build_scenario_matrix.m
+├── run_nominal_all.m
+├── run_robustness_batch.m
+├── calculate_common_metrics.m
+├── validate_run.m
+└── export_comparison_tables.m
+```
+
+Each experiment record must contain:
+
+```text
+controller
+scenario_id
+random_seed
+plant parameters
+disturbance parameters
+noise parameters
+solver settings
+success/failure status
+failure reason
+all performance metrics
+```
+
+Minimum run-validity checks:
+
+- all signals finite;
+- gap remains inside the declared physical envelope;
+- no singularity or $x\leq0$;
+- physical current remains in $[0,1]$ A;
+- simulation reaches final time;
+- logged signals have consistent timestamps;
+- controller parameters remain bounded.
+
+### 7.4 Phase 7: Common Evaluation Metrics
+
+The following raw metrics must be retained for every controller and scenario:
+
+#### Tracking
+
+- Rise time
+- Settling time
+- Overshoot
+- Absolute steady-state error
+- RMSE
+- MAE
+- IAE
+- ISE
+- ITAE
+
+#### Control effort
+
+- Maximum and minimum current
+- RMS physical current
+- RMS current perturbation
+- Control energy
+- Absolute control effort
+- Saturation duration
+- Current total variation
+
+#### Safety and robustness
+
+- Minimum and maximum position
+- Time outside the declared position envelope
+- Run completion
+- Failure reason
+- Recovery time after disturbance
+- Maximum post-disturbance error
+- Sliding-variable bound for SMC-based controllers
+- Adaptive-parameter norm for AFSMC
+
+Metric definitions and numerical integration rules must be shared by all
+controllers. Variable-step trajectories must use time-weighted integrals.
+
+### 7.5 Phase 8: QRI and Safe Operating Region
+
+QRI must be introduced only after raw metrics are finalized. The report must
+always present raw metrics alongside any composite index.
+
+Recommended sequence:
+
+1. choose cost-type and benefit-type metrics;
+2. define dimensionless normalization;
+3. define weights before ranking controllers;
+4. test ranking sensitivity to weight changes;
+5. reject any QRI formulation that hides safety violations;
+6. report confidence intervals for noisy scenarios.
+
+The Safe Operating Region should be estimated on a grid of:
+
+```text
+mass variation
+magnetic-constant variation
+disturbance magnitude
+noise standard deviation
+initial-position offset
+reference change
+```
+
+A run belongs to the Safe Operating Region only when all hard constraints and
+tracking criteria pass.
+
+### 7.6 Phase 9: Sensitivity and Ablation
+
+Required SMC sensitivity study:
+
+```text
+lambda
+eta
+phi
+```
+
+Required AFSMC sensitivity/ablation study:
+
+```text
+adaptation rate Gamma
+number of membership functions
+projection/leakage/dead-zone setting
+fuzzy estimator enabled/disabled
+boundary-layer width
+```
+
+The ablation study must demonstrate whether the adaptive fuzzy component
+provides measurable value beyond the fixed-gain SMC.
+
+### 7.7 Phase 10: Reporting and Optional GUI
+
+The report can already include finalized chapters on:
+
+- plant modeling;
+- equilibrium and open-loop instability;
+- linearization;
+- controllability and observability;
+- PID;
+- LQI;
+- nominal SMC;
+- SMC Lyapunov and reaching analysis;
+- standardized nominal comparison.
+
+The robustness-results chapter must wait until the batch experiments are
+complete.
+
+GUI development is optional and must not delay:
+
+- AFSMC derivation;
+- robustness experiments;
+- statistical analysis;
+- final report tables and figures.
+
+### 7.8 Immediate Next Micro-Tasks
+
+Execute in this exact order:
+
+1. [ ] Commit and tag the frozen four-controller nominal baseline.
+2. [ ] Create one parameterized nonlinear plant for robustness experiments.
+3. [ ] Keep controller parameters nominal and immutable.
+4. [ ] Create `common_experiment_config.m`.
+5. [ ] Create `build_scenario_matrix.m`.
+6. [ ] Implement separate mass and magnetic-constant uncertainty cases.
+7. [ ] Run the mild $\pm5\%$ parameter campaign for all controllers.
+8. [ ] Run the moderate $\pm10\%$ campaign.
+9. [ ] Run the severe $\pm20\%$ campaign.
+10. [ ] Add pulse, step-load, and sinusoidal disturbances.
+11. [ ] Add measurement-noise Monte Carlo experiments.
+12. [ ] Run the combined worst-case scenario.
+13. [ ] Export a common long-format results table.
+14. [ ] Estimate the Safe Operating Region.
+15. [ ] Define QRI only after raw metrics and failure rules are frozen.
+
+The next coding task is therefore:
+
+> Build a shared parameterized nonlinear plant and scenario configuration so
+> PID, LQI, SMC, and AFSMC can be evaluated without modifying any frozen
+> controller parameters.
 
 ---
 
 ## Appendix A: References
 
-1. Li, H.-W., et al. (2025). Self-Tuning Dual-Layer Sliding Mode Control of Electromagnetic Suspension System. *IEEE Transactions on Intelligent Transportation Systems*.
-2. Jastrzębski, M., & Kabziński, J. (2024). Adaptive control of magnetic levitation system based on fuzzy inversion. *Scientific Reports*.
-3. Sun, Y., et al. (2023). A Fuzzy-Logic-System-Based Cooperative Control for the Multielectromagnets Suspension System of Maglev Trains. *IEEE Transactions on Fuzzy Systems*.
-4. Dong, W., et al. (2026). Simulation control analysis of a magnetic levitation flywheel rotor system based on a fuzzy PID control algorithm. *Scientific Reports*.
-5. Wang, S.-M., et al. (2026). Transfer Learning-Based Deep Reinforcement Learning for Adaptive Control of Maglev Trains. *IEEE Transactions on Automation Science and Engineering*.
-6. Abdollahzadeh, M., & Pourgholi, M. (2023). Adaptive fuzzy sliding mode control of magnetic levitation system based on Interval Type-2 Fuzzy Neural Network Identification with an Extended Kalman–Bucy filter. *Engineering Applications of Artificial Intelligence*.
-7. Kumar, B., et al. (2025). Enhanced Position Tracking of Maglev Using Data-Driven Adaptive Control With Neural Network Disturbance Estimator. *IEEE Transactions on Industry Applications*.
-8. Su, X., et al. (2023). Fuzzy adaptive terminal sliding mode control based on recurrent neural network compensation for a maglev system. *Engineering Applications of Artificial Intelligence*.
+1. Li, H.-W., et al. (2025). Self-Tuning Dual-Layer Sliding Mode Control of
+   Electromagnetic Suspension System. *IEEE Transactions on Intelligent
+   Transportation Systems*.
+2. Jastrzębski, M., & Kabziński, J. (2024). Adaptive control of magnetic
+   levitation system based on fuzzy inversion. *Scientific Reports*.
+3. Sun, Y., et al. (2023). A Fuzzy-Logic-System-Based Cooperative Control for
+   the Multielectromagnets Suspension System of Maglev Trains. *IEEE
+   Transactions on Fuzzy Systems*.
+4. Dong, W., et al. (2026). Simulation control analysis of a magnetic
+   levitation flywheel rotor system based on a fuzzy PID control algorithm.
+   *Scientific Reports*.
+5. Wang, S.-M., et al. (2026). Transfer Learning-Based Deep Reinforcement
+   Learning for Adaptive Control of Maglev Trains. *IEEE Transactions on
+   Automation Science and Engineering*.
+6. Abdollahzadeh, M., & Pourgholi, M. (2023). Adaptive fuzzy sliding mode
+   control of magnetic levitation system based on Interval Type-2 Fuzzy Neural
+   Network Identification with an Extended Kalman–Bucy filter. *Engineering
+   Applications of Artificial Intelligence*.
+7. Kumar, B., et al. (2025). Enhanced Position Tracking of Maglev Using
+   Data-Driven Adaptive Control With Neural Network Disturbance Estimator.
+   *IEEE Transactions on Industry Applications*.
+8. Su, X., et al. (2023). Fuzzy adaptive terminal sliding mode control based on
+   recurrent neural network compensation for a maglev system. *Engineering
+   Applications of Artificial Intelligence*.
+
+The bibliographic metadata above was carried forward from the existing
+project log. DOI, volume, issue, page range, and final publication metadata
+must be verified before thesis submission.
 
 ---
 
-*End of Project Log — update after each controller-design and validation milestone.*
+## Appendix B: Reviewed Project Artifacts
+
+The following artifacts supplied during the project were reviewed while
+preparing this update.
+
+### B.1 Active PID artifacts
+
+```text
+design_pid_final.m
+setup_pid_simulation.m
+analyze_pid_nonlinear.m
+pid_simulink_nonlinear.slx
+pid_final.mat
+pid_nominal_results.mat
+```
+
+### B.2 Active LQI artifacts
+
+```text
+design_lqi.m
+validate_lqi_nonlinear.m
+analyze_lqi_nonlinear.m
+lqi_simulink_nonlinear.slx
+lqi_final.mat
+lqi_nominal_results.mat
+lqi_nonlinear_validation.mat
+lqi_nonlinear_validation_timeseries.csv
+```
+
+The historical `lqr_final.mat` file is not the active optimal baseline. The
+active controller is LQI because integral action is part of the final design.
+`lqr_final.mat` should remain archived for traceability.
+
+### B.3 Active SMC artifacts
+
+```text
+design_smc.m
+setup_smc_simulation.m
+smc_controller_scalar.m
+analyze_smc_nonlinear.m
+SMC_simulink_nonlinear.slx
+smc_final.mat
+smc_nominal_results.mat
+verify_smc_stability.m
+SMC_STABILITY_PROOF.md
+smc_stability_report.mat
+smc_stability_summary.csv
+smc_stability_verification.png
+```
+
+### B.4 Active AFSMC artifacts
+
+```text
+AFSMC_DERIVATION.md
+design_afsmc.m
+afsmc_fuzzy_basis.m
+afsmc_controller_simulink.m
+setup_afsmc_simulation.m
+analyze_afsmc_nonlinear.m
+finalize_afsmc_nominal.m
+AFSMC_simulink_nonlinear.slx
+afsmc_final.mat
+afsmc_initial_design.mat
+afsmc_nominal_simulink_results.mat
+afsmc_nominal_summary.csv
+```
+
+The first nine items are active source/model/parameter artifacts. The final
+three are nominal validation evidence and belong under Results rather than
+Archive.
+
+### B.5 Common-experiment artifacts
+
+```text
+rerun_pid_lqi_nominal.m
+pid_lqi_nominal_standardized_results.mat
+pid_lqi_nominal_standardized_comparison.csv
+```
+
+### B.6 Repository hygiene
+
+- Keep one active copy of each final source file.
+- Move superseded `.m`, `.mat`, and `.slx` files to the controller-specific
+  `Archive/` directory.
+- Do not archive generated scientific results that are used in the report;
+  place them under `Results/`.
+- Exclude `*.slxc`, `slprj/`, autosave files, and temporary MATLAB files from
+  version control.
+- Do not use `lqr_final.mat` to configure the final LQI model.
+- Treat `pid_final.mat`, `lqi_final.mat`, `smc_final.mat`, and
+  `afsmc_final.mat` as the controller parameter sources of truth.
+
+---
+
+## Appendix C: Reproducibility Record
+
+### C.1 Common nominal experiment
+
+```text
+x(0) = 9 mm
+v(0) = 0 m/s
+x_ref = 8 mm
+simulation time = 2 s
+current limits = [0, 1] A
+solver = ode45
+MaxStep = 1e-3
+RelTol = 1e-8
+AbsTol = 1e-10
+```
+
+### C.2 Final nominal controller parameters
+
+```text
+PID:
+  Kp = -67.05852956
+  Ki = -408.99465046
+  Kd = -2.68710611
+  N  = 1000
+  Kb = 20
+  anti-windup = back-calculation
+
+LQI:
+  Q = diag([1e4, 100, 1e6])
+  R = 1
+  K = [-219.6725879358, -10.3516697599, -1000]
+  z_dot = x - x_ref
+
+SMC:
+  lambda = 50
+  eta = 2
+  phi = 1e-4
+  s = v + lambda*(x-x_ref)
+
+AFSMC:
+  lambda = 50
+  residual gain k_s = 1
+  phi = 1e-4
+  Gamma = 1000
+  e_scale = 1e-3 m
+  s_scale = 5e-2 m/s
+  Gaussian centers = [-1, 0, 1]
+  Gaussian sigma = 0.6
+  fuzzy rules = 9
+  theta projection = [-6, 8] m/s^2
+```
+
+### C.3 Current technical Gate
+
+```text
+PID nominal baseline:       PASS
+LQI nominal baseline:       PASS
+SMC nominal baseline:       PASS
+SMC Lyapunov verification:  PASS
+SMC ±20% certificate:       NOT ESTABLISHED
+AFSMC independent Gate:     PASS
+AFSMC Simulink Gate:        PASS
+AFSMC ODE/Simulink match:   PASS
+Four-controller freeze:     COMPLETE
+Robustness campaign:        NOT STARTED
+```
+
+---
+
+*End of Project Log — update after each controller-design, stability, and
+robustness milestone.*
