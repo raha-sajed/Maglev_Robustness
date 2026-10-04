@@ -44,8 +44,8 @@ simIn = simIn.setVariable('current_max', current_max);
 
 switch controller
     case "PID"
-        parameter_file = fullfile( ...
-            project_root, 'Controllers', 'PID', 'pid_final.mat');
+        parameter_file = resolve_controller_file( ...
+            project_root, 'pid_final.mat');
         D = load(parameter_file);
         names = { ...
             'Kp','Ki','Kd','N_pid','Kb', ...
@@ -53,24 +53,23 @@ switch controller
         simIn = set_available_variables(simIn, D, names);
 
     case "LQI"
-        parameter_file = fullfile( ...
-            project_root, 'Controllers', 'LQR', 'lqi_final.mat');
+        parameter_file = resolve_controller_file( ...
+            project_root, 'lqi_final.mat');
         D = load(parameter_file);
         names = {'K_aug','K1','K2','K3','Q','R'};
         simIn = set_available_variables(simIn, D, names);
         simIn = simIn.setVariable('z_initial', 0);
 
     case "SMC"
-        parameter_file = fullfile( ...
-            project_root, 'Controllers', 'SMC', 'smc_final.mat');
+        parameter_file = resolve_controller_file( ...
+            project_root, 'smc_final.mat');
         D = load(parameter_file);
         names = {'p','smc','smc_final','lambda','eta','phi'};
         simIn = set_available_variables(simIn, D, names);
 
     case "AFSMC"
-        parameter_file = fullfile( ...
-            project_root, 'Controllers', ...
-            'Adaptive_Fuzzy_SMC', 'afsmc_final.mat');
+        parameter_file = resolve_controller_file( ...
+            project_root, 'afsmc_final.mat');
         D = load(parameter_file, 'p', 'af', 'afsmc_final');
 
         theta_initial = D.af.theta_initial;

@@ -8,16 +8,11 @@ model_names = [ ...
     "smc_robustness.slx";
     "afsmc_robustness.slx"];
 
-parameter_files = [ ...
-    string(fullfile(project_root, ...
-        'Controllers', 'PID', 'pid_final.mat'));
-    string(fullfile(project_root, ...
-        'Controllers', 'LQR', 'lqi_final.mat'));
-    string(fullfile(project_root, ...
-        'Controllers', 'SMC', 'smc_final.mat'));
-    string(fullfile(project_root, ...
-        'Controllers', 'Adaptive_Fuzzy_SMC', ...
-        'afsmc_final.mat'))];
+parameter_names = [ ...
+    "pid_final.mat";
+    "lqi_final.mat";
+    "smc_final.mat";
+    "afsmc_final.mat"];
 
 missing = strings(0,1);
 
@@ -28,9 +23,12 @@ for index = 1:numel(model_names)
     end
 end
 
-for index = 1:numel(parameter_files)
-    if ~isfile(parameter_files(index))
-        missing(end+1,1) = parameter_files(index); %#ok<AGROW>
+for index = 1:numel(parameter_names)
+    try
+        resolve_controller_file( ...
+            project_root, parameter_names(index));
+    catch ME
+        missing(end+1,1) = string(ME.message); %#ok<AGROW>
     end
 end
 
