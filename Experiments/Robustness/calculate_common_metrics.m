@@ -46,8 +46,12 @@ catch
 end
 
 tail_mask = t >= t(1) + 0.9*duration;
-x_ss = mean(x(tail_mask));
-i_ss = mean(i(tail_mask));
+tail_start = t(1) + 0.9*duration;
+tail_t = unique([tail_start; t(tail_mask)]);
+x_tail = interp1(t, x, tail_t, 'linear');
+i_tail = interp1(t, i, tail_t, 'linear');
+x_ss = trapz(tail_t, x_tail)/(t(end)-tail_start);
+i_ss = trapz(tail_t, i_tail)/(t(end)-tail_start);
 steady_error = abs(x_ss - x_ref);
 
 upper_sat_mask = i >= cfg.test.current_max - 1e-4;
@@ -78,7 +82,12 @@ current_limits_pass = ...
 tracking_pass = ...
     steady_error <= cfg.limits.steady_error_max;
 
-common_gate_pass = finite_pass && ...
+time_tolerance = 1e-8;
+run_completion_pass = ...
+    abs(t(1)-cfg.test.start_time) <= time_tolerance && ...
+    abs(t(end)-cfg.test.stop_time) <= time_tolerance;
+
+common_gate_pass = run_completion_pass && finite_pass && ...
     positive_gap_pass && position_envelope_pass && ...
     current_limits_pass && tracking_pass;
 
@@ -114,12 +123,21 @@ row.IAE_m_s = IAE;
 row.ISE_m2_s = ISE;
 row.ITAE_m_s2 = ITAE;
 row.MaxDisturbanceForce_N = max(abs(disturbance_force));
+row.RunCompletionPass = run_completion_pass;
 row.FiniteSignalsPass = finite_pass;
 row.PositiveGapPass = positive_gap_pass;
 row.PositionEnvelopePass = position_envelope_pass;
 row.CurrentLimitsPass = current_limits_pass;
 row.TrackingPass = tracking_pass;
 row.CommonGatePass = common_gate_pass;
+reasons = strings(0,1);
+if ~run_completion_pass, reasons(end+1) = "IncompleteTimeInterval"; end
+if ~finite_pass, reasons(end+1) = "NonfiniteSignals"; end
+if ~positive_gap_pass, reasons(end+1) = "GapBelowFloor"; end
+if ~position_envelope_pass, reasons(end+1) = "PositionEnvelope"; end
+if ~current_limits_pass, reasons(end+1) = "CurrentLimits"; end
+if ~tracking_pass, reasons(end+1) = "SteadyTracking"; end
+row.FailureReason = strjoin(reasons, ";");
 
 end
 
@@ -129,11 +147,16 @@ assert(isa(signal, 'timeseries'), ...
 time = signal.Time(:);
 data = squeeze(signal.Data);
 data = data(:);
+assert(~isempty(time) && all(isfinite(time)) && all(diff(time)>0), ...
+    'Signal timestamps must be finite and strictly increasing.');
 assert(numel(time) == numel(data), ...
     'Signal time and data lengths do not match.');
 end
 
 function output = safe_interpolate(time, data, query_time)
+assert(time(1) <= query_time(1)+1e-10 && ...
+    time(end) >= query_time(end)-1e-10, ...
+    'Logged signal does not cover the position time interval.');
 [time_unique, unique_indices] = unique(time, 'stable');
 data_unique = data(unique_indices);
 if numel(time_unique) == 1
@@ -141,6 +164,6 @@ if numel(time_unique) == 1
 else
     output = interp1( ...
         time_unique, data_unique, query_time, ...
-        'linear', 'extrap');
+        'linear');
 end
 end

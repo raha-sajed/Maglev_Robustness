@@ -37,7 +37,11 @@ for controller_index = 1:numel(controllers)
 
             row.Runtime_s = toc(start_timer);
             row.SimulationPass = true;
-            row.Status = "PASS";
+            if row.CommonGatePass
+                row.Status = "PASS";
+            else
+                row.Status = "FAIL";
+            end
             row.ErrorMessage = "";
 
             fprintf(['  completed: gate=%s, SSE=%.6g mm, ', ...
@@ -64,6 +68,7 @@ for controller_index = 1:numel(controllers)
             row.SimulationPass = false;
             row.CommonGatePass = false;
             row.Status = "ERROR";
+            row.FailureReason = "ExecutionOrLoggingError";
             row.ErrorMessage = string(getReport( ...
                 ME, 'basic', 'hyperlinks', 'off'));
 
