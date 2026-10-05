@@ -1,16 +1,7 @@
-%% set_default_pid.m
-% Load final validated PID controller
-
-load('pid_final.mat');
-
-fprintf('\n===== Final PID Loaded =====\n');
-fprintf('Kp = %.10f\n', Kp);
-fprintf('Ki = %.10f\n', Ki);
-fprintf('Kd = %.10f\n', Kd);
-fprintf('N  = %.4f\n', N_pid);
-fprintf('Kb = %.4f\n', Kb);
-fprintf('Current limits: [%.2f, %.2f] A\n', ...
-    current_min, current_max);
-run('Controllers/PID/setup_pid_simulation.m');
-open_system('Controllers/PID/pid_simulink_nonlinear.slx');
-out = sim('pid_simulink_nonlinear');
+%% Load frozen PID and nominal plant; do not run simulation or redesign gains.
+pid_folder = fileparts(mfilename('fullpath'));
+project_root = fileparts(fileparts(pid_folder));
+run(fullfile(project_root, 'Model', 'init_params.m'));
+load(fullfile(pid_folder, 'pid_final.mat'));
+assert(all(isfinite([Kp Ki Kd N_pid Kb])), 'Invalid PID parameters.');
+fprintf('Frozen PID loaded; use run_pid_nominal to simulate.\n');
