@@ -5,7 +5,7 @@
 **Institution:** K. N. Toosi 
 **Supervisor:** Dr. Hamid Khaloozadeh
 **Start Date:** 12 September 2026
-**Last Updated:** 3 October 2026
+**Last Updated:** 4 October 2026
 
 ---
 
@@ -121,7 +121,26 @@ Maglev_Robustness/
 ├── Experiments/
 │   ├── rerun_pid_lqi_nominal.m
 │   ├── pid_lqi_nominal_standardized_results.mat
-│   └── pid_lqi_nominal_standardized_comparison.csv
+│   ├── pid_lqi_nominal_standardized_comparison.csv
+│   └── Robustness/
+│       ├── common_experiment_config.m
+│       ├── build_scenario_matrix.m
+│       ├── scenario_to_plant_cfg.m
+│       ├── maglev_dynamics_robust.m
+│       ├── run_all_robustness_tests.m
+│       ├── run_robustness_batch.m
+│       ├── make_controller_sim_input.m
+│       ├── calculate_common_metrics.m
+│       ├── compare_nominal_baselines.m
+│       ├── summarize_campaign.m
+│       ├── pid_robustness.slx
+│       ├── lqi_robustness.slx
+│       ├── smc_robustness.slx
+│       ├── afsmc_robustness.slx
+│       ├── parameter_uncertainty_scenarios.csv
+│       ├── parameter_uncertainty_all_results.csv
+│       ├── parameter_uncertainty_summary.csv
+│       └── parameter_uncertainty_campaign_results.mat
 ├── Results/
 │   ├── PID/
 │   ├── LQI/
@@ -1591,7 +1610,283 @@ Only superseded controller code, incomplete models, or the incorrectly named
 
 ## 6. Current Project Status
 
-### 6.1 Milestone Summary
+### 6.1 Common Parameter-Uncertainty Robustness Campaign
+
+The first common robustness campaign has been completed. The purpose of this
+stage was to compare the four frozen controllers under identical plant
+parameter uncertainty without controller retuning.
+
+#### 6.1.1 Shared parameterized plant
+
+Four robustness-specific Simulink copies were created:
+
+```text
+pid_robustness.slx
+lqi_robustness.slx
+smc_robustness.slx
+afsmc_robustness.slx
+```
+
+The controller implementation in each copy remains nominal and frozen. Only
+the nonlinear plant receives the actual scenario parameters through the
+fixed-layout vector `plant_cfg`.
+
+The shared robustness plant is:
+
+$$
+\dot{x}_1=x_2,
+$$
+
+$$
+\dot{x}_2=
+g_{\mathrm{actual}}
+-\frac{k_{\mathrm{actual}}}{m_{\mathrm{actual}}}
+\frac{i^2}{x_{\mathrm{safe}}^2}
++\frac{F_d(t)}{m_{\mathrm{actual}}},
+$$
+
+with:
+
+$$
+x_{\mathrm{safe}}=\max(x,x_{\mathrm{floor}}).
+$$
+
+The controller never receives
+$m_{\mathrm{actual}}$ or $k_{\mathrm{actual}}$. It continues to use the
+frozen nominal model and gains.
+
+The `plant_cfg` layout is:
+
+```text
+1  actual mass
+2  actual gravity
+3  actual magnetic constant
+4  disturbance mode
+5  disturbance amplitude
+6  disturbance start time
+7  disturbance end time
+8  disturbance frequency
+9  numerical position floor
+```
+
+The disturbance entries were zero throughout the present parameter-only
+campaign.
+
+#### 6.1.2 Common experiment and acceptance Gate
+
+All tests used:
+
+```text
+x(0) = 9 mm
+v(0) = 0 m/s
+x_ref = 8 mm
+simulation time = 2 s
+current limits = [0, 1] A
+
+solver = ode45
+MaxStep = 1e-3
+RelTol = 1e-8
+AbsTol = 1e-10
+```
+
+A run passed the common Gate only when:
+
+```text
+simulation completed
+all required signals were finite
+gap remained positive
+position remained inside [6, 10] mm
+applied current remained inside [0, 1] A
+absolute steady-state error was no greater than 0.05 mm
+```
+
+`SimulationPass` and `CommonGatePass` have different meanings.
+`SimulationPass` records successful numerical execution; `CommonGatePass`
+records physical and control-performance acceptance.
+
+#### 6.1.3 Nominal-copy sanity Gate
+
+Before applying uncertainty, all four robustness models reproduced their
+frozen nominal baselines:
+
+| Controller | Simulation | Common Gate | Nominal match |
+|---|---:|---:|---:|
+| PID | PASS | PASS | PASS |
+| LQI | PASS | PASS | PASS |
+| SMC | PASS | PASS | PASS |
+| AFSMC | PASS | PASS | PASS |
+
+The nominal-copy differences were approximately:
+
+```text
+rise-time difference       order 1e-11 s
+settling-time difference   order 1e-10 s
+maximum-current difference order 1e-10 A
+IAE difference             order 1e-15 m*s
+```
+
+This Gate verified the robust-plant wiring, parameter loading, solver
+configuration, signal logging, initial conditions, and controller freeze.
+
+#### 6.1.4 Parameter-uncertainty scenario matrix
+
+The scenario engine generated 25 cases:
+
+```text
+1 nominal case
+8 mild cases      at +/-5%
+8 moderate cases  at +/-10%
+8 severe cases    at +/-20%
+```
+
+Each non-nominal tier contained:
+
+```text
+mass low
+mass high
+k low
+k high
+mass low and k low
+mass low and k high
+mass high and k low
+mass high and k high
+```
+
+The campaign therefore executed:
+
+```text
+4 controllers x 25 scenarios = 100 simulations
+```
+
+All 100 simulations completed numerically. Ninety-three passed the common
+Gate and seven failed it:
+
+```text
+SimulationPass = 100/100
+CommonGatePass = 93/100
+CommonGateFail = 7/100
+```
+
+#### 6.1.5 Dynamically repeated scenarios
+
+The uncertain plant depends on the ratio $k/m$. When mass and magnetic
+constant are multiplied by the same scale factor $\alpha$:
+
+$$
+\frac{k_{\mathrm{actual}}}{m_{\mathrm{actual}}}
+=\frac{\alpha k_0}{\alpha m_0}
+=\frac{k_0}{m_0}.
+$$
+
+Consequently, the following two cases at every tier reproduce the nominal
+mechanical dynamics:
+
+```text
+M_LOW_K_LOW
+M_HIGH_K_HIGH
+```
+
+They remain in the raw dataset for traceability, but they do not provide
+independent robustness evidence. Results are therefore reported both in raw
+form and after excluding these six dynamic duplicates per controller.
+
+#### 6.1.6 Gate-pass results
+
+Raw parameter-case results:
+
+| Controller | Raw passes | Raw pass rate |
+|---|---:|---:|
+| PID | 23/24 | 95.8% |
+| LQI | 24/24 | 100.0% |
+| SMC | 20/24 | 83.3% |
+| AFSMC | 22/24 | 91.7% |
+
+Adjusted results after removing the six dynamic duplicates:
+
+| Controller | Nontrivial passes | Overall adjusted rate | Mild | Moderate | Severe |
+|---|---:|---:|---:|---:|---:|
+| LQI | 18/18 | 100.0% | 100.0% | 100.0% | 100.0% |
+| PID | 17/18 | 94.4% | 100.0% | 100.0% | 83.3% |
+| AFSMC | 16/18 | 88.9% | 100.0% | 100.0% | 66.7% |
+| SMC | 14/18 | 77.8% | 100.0% | 83.3% | 50.0% |
+
+For fixed parameter uncertainty on the present direct-current nonlinear
+mechanical model, the empirical ranking was:
+
+```text
+1  LQI
+2  PID
+3  Adaptive Fuzzy-SMC
+4  fixed-gain SMC
+```
+
+This ranking is specific to the parameter grid and acceptance Gate. It is not
+yet a ranking under external disturbance, measurement noise, actuator
+dynamics, or hardware implementation effects.
+
+#### 6.1.7 Failed cases and failure mechanisms
+
+| Controller | Scenario | $m$ scale | $k$ scale | Principal failure |
+|---|---|---:|---:|---|
+| PID | `P020_M_HIGH_K_LOW` | 1.2 | 0.8 | Maximum position $10.02094$ mm exceeded the upper envelope |
+| SMC | `P010_M_HIGH_K_LOW` | 1.1 | 0.9 | Position envelope and tracking failure |
+| SMC | `P020_K_LOW` | 1.0 | 0.8 | Runaway position, tracking failure, and saturation |
+| SMC | `P020_M_LOW_K_HIGH` | 0.8 | 1.2 | Nonpositive gap, envelope violation, and tracking failure |
+| SMC | `P020_M_HIGH_K_LOW` | 1.2 | 0.8 | Severe runaway, envelope violation, tracking failure, and saturation |
+| AFSMC | `P020_M_LOW_K_HIGH` | 0.8 | 1.2 | Minimum position $5.95887$ mm crossed the lower envelope |
+| AFSMC | `P020_M_HIGH_K_LOW` | 1.2 | 0.8 | Maximum position $11.52550$ mm crossed the upper envelope |
+
+The PID failure was marginal: its maximum position exceeded the declared
+upper bound by approximately $0.02094$ mm while current and steady-state
+tracking remained acceptable. The result is still classified as FAIL because
+the acceptance Gate was frozen before examining the outcome.
+
+The LQI passed all tested nontrivial parameter cases. Its integral action
+removed constant tracking offsets without driving the actuator close to its
+upper limit. This is an empirical grid result rather than a formal robust
+stability proof.
+
+The fixed-gain SMC failures are consistent with the earlier conservative
+certificate. The nominal value $\eta=2$ passed nominal reaching verification
+but did not certify the full simultaneous $\pm20\%$ envelope. The simulation
+campaign now confirms this limitation.
+
+AFSMC improved the nontrivial pass rate relative to fixed-gain SMC and avoided
+the severe runaway behavior in most cases. Its two severe failures were
+transient position-envelope violations with small final tracking errors rather
+than complete loss of steady-state regulation.
+
+#### 6.1.8 Physical interpretation of failed trajectories
+
+For:
+
+```text
+m high, k low
+```
+
+the effective magnetic acceleration is weakened because:
+
+$$
+\rho=\frac{K_{\mathrm{scale}}}{M_{\mathrm{scale}}}<1.
+$$
+
+The gap therefore tends to increase. For:
+
+```text
+m low, k high
+```
+
+the magnetic action is strengthened and the gap tends to decrease.
+The directions of all principal failures match these model expectations.
+
+Any trajectory after $x\leq0$ or after a large physical-envelope violation
+must not be interpreted as a realistic mechanical path. It only demonstrates
+controller failure and departure from the valid range of the simplified
+model. Very large post-failure SSE and RMSE values are retained for
+traceability but must not be compared as ordinary physical performance
+metrics.
+
+### 6.2 Milestone Summary
 
 | Work package | Status | Evidence |
 |---|---|---|
@@ -1604,17 +1899,19 @@ Only superseded controller code, incomplete models, or the incorrectly named
 | SMC Lyapunov/reaching proof | Complete | Analytical proof and numerical verification |
 | Fixed-gain SMC $\pm20\%$ certificate | Not established | Negative robust margin and infeasible required gain |
 | Adaptive Fuzzy-SMC nominal design | Complete | Derivation, ODE, Simulink, and baseline freeze |
-| Robustness scenario engine | Not started | Scenario definitions and batch runner required |
-| Four-controller robustness comparison | Not started | All nominal baselines are frozen; scenario engine is next |
+| Robustness scenario engine | Complete | Shared plant, 25-case matrix, batch runner, and CSV/MAT export |
+| Four-controller parameter-uncertainty comparison | Complete | 100/100 runs completed; 93 common-Gate passes |
+| External-disturbance comparison | Not started | Pulse, step, and sinusoidal profiles are next |
+| Measurement-noise comparison | Not started | Common sensor path and 30-seed Monte Carlo required |
 | QRI and Safe Operating Region | Not started | Depends on robustness dataset |
 | GUI | Deferred | Optional after core technical results |
 | Final report | In progress | Modeling and baseline sections can already be drafted |
 
 Using the project execution checklist, the validated-work estimate is
-approximately **38 of 70 tasks, or 54%**. This number is a planning indicator;
+approximately **47 of 70 tasks, or 67%**. This number is a planning indicator;
 the technical Gate status is more important than the percentage.
 
-### 6.2 Completed Checklist
+### 6.3 Completed Checklist
 
 - [x] Create reproducible project directory structure.
 - [x] Define nominal plant parameters and equilibrium conditions.
@@ -1644,8 +1941,16 @@ the technical Gate status is more important than the percentage.
 - [x] Build and wire the AFSMC Simulink model.
 - [x] Verify AFSMC signal consistency and ODE/Simulink agreement.
 - [x] Freeze the final AFSMC nominal parameter set.
+- [x] Build the shared parameterized robustness plant.
+- [x] Create the 25-case parameter-uncertainty matrix.
+- [x] Create four robustness-specific Simulink copies.
+- [x] Verify nominal-copy equivalence for all four controllers.
+- [x] Automate common metrics, run validation, and incremental export.
+- [x] Complete all 100 parameter-uncertainty simulations.
+- [x] Classify common-Gate failures and preserve failure reasons.
+- [x] Report raw and dynamically adjusted robustness pass rates.
 
-### 6.3 Current Technical Limitations
+### 6.4 Current Technical Limitations
 
 - The plant treats current as the direct control input.
 - Coil resistance, inductance, voltage dynamics, driver bandwidth, and
@@ -1656,21 +1961,29 @@ the technical Gate status is more important than the percentage.
   cited experimental setup.
 - The plant equation becomes singular as $x\rightarrow0$ and is not a
   contact-impact model.
-- PID, LQI, SMC, and AFSMC have only been compared under nominal conditions.
+- PID, LQI, SMC, and AFSMC have now been compared under fixed mass and
+  magnetic-constant uncertainty up to $\pm20\%$.
+- The parameter campaign is a finite simulation grid, not a formal robust
+  stability proof for every point in a continuous uncertainty set.
+- Equal scaling of mass and magnetic constant preserves $k/m$ and creates
+  dynamic duplicates; raw and adjusted pass rates must both be reported.
+- External-disturbance and measurement-noise robustness remain untested.
 - The fixed-gain SMC does not have a formal certificate for simultaneous
   $\pm20\%$ mass and magnetic-constant uncertainty over the declared state
   envelope.
 - Chattering has only been assessed using current total variation; frequency
   content, sampling effects, and noise sensitivity remain untested.
-- AFSMC has only been validated nominally; its adaptive advantage under
-  uncertainty has not yet been quantified.
+- AFSMC improved the nontrivial parameter-case pass rate relative to
+  fixed-gain SMC, but failed two severe transient position-envelope cases.
+- Post-failure trajectories after nonpositive gap or major envelope violation
+  are mathematical continuations outside the model's physical validity range.
 - QRI weights and normalization rules have not been frozen.
 - Safe Operating Region rules have not yet been implemented.
 
-### 6.4 Configuration Freeze Before the Robustness Campaign
+### 6.5 Frozen Configuration Used for the Robustness Campaign
 
-Before starting the common robustness campaign, the following four-controller
-baseline configuration must be treated as immutable:
+The following four-controller baseline configuration was held immutable
+throughout the common parameter-uncertainty campaign:
 
 ```text
 Plant:
@@ -1713,8 +2026,8 @@ Recommended project action:
 Git tag: baseline-pid-lqi-smc-afsmc-nominal-v1
 ```
 
-The active `.m`, `.slx`, and parameter `.mat` files should be committed before
-the robustness campaign begins. Generated cache files must remain excluded.
+The active `.m`, `.slx`, and parameter `.mat` files should remain committed and
+tagged. Generated cache files must remain excluded.
 
 ---
 
@@ -1751,15 +2064,15 @@ Radicand feasibility:     PASS
 The controller is frozen. The next engineering objective is not additional
 nominal tuning; it is the common robustness campaign.
 
-### 7.2 Phase 5: Robustness Scenario Specification
+### 7.2 Phase 5: Robustness Scenario Specification — In Progress
 
 All scenarios must be defined before running comparative experiments.
 Controller-specific tuning after viewing robustness results is not allowed
 unless the entire comparison is rerun and the retuning is documented.
 
-#### 7.2.1 Parameter-uncertainty levels
+#### 7.2.1 Parameter-uncertainty levels — Completed
 
-Use a tiered plan:
+The completed tiered plan was:
 
 | Tier | Mass variation | Magnetic-constant variation | Purpose |
 |---|---:|---:|---|
@@ -1767,19 +2080,34 @@ Use a tiered plan:
 | Moderate | $\pm10\%$ | $\pm10\%$ | Outside the certificate; practical robustness test |
 | Severe | $\pm20\%$ | $\pm20\%$ | Stress test |
 
-Test separate and combined corner cases:
+The matrix tested separate and combined cases:
 
 ```text
 m low,  k nominal
 m high, k nominal
 m nominal, k low
 m nominal, k high
+m low,  k low
 m low,  k high
 m high, k low
+m high, k high
 ```
 
-The physically worst direction must be determined from results rather than
-assumed.
+The results showed that the opposite corners were the most demanding:
+
+```text
+m high, k low  -> weak magnetic action relative to mass; gap tends to increase
+m low, k high  -> strong magnetic action relative to mass; gap tends to decrease
+```
+
+The parameter campaign is complete. Its primary adjusted pass rates were:
+
+```text
+LQI   100.0%
+PID    94.4%
+AFSMC  88.9%
+SMC    77.8%
+```
 
 #### 7.2.2 External disturbances
 
@@ -1837,19 +2165,25 @@ After separate tests, create one combined scenario containing:
 Combined testing must not replace the separate experiments because separate
 tests are needed to identify the source of degradation.
 
-### 7.3 Phase 6: Batch Experiment Infrastructure
+### 7.3 Phase 6: Batch Experiment Infrastructure — Core Complete
 
-Create:
+The parameter-campaign infrastructure now includes:
 
 ```text
-Experiments/
+Experiments/Robustness/
 ├── common_experiment_config.m
 ├── build_scenario_matrix.m
-├── run_nominal_all.m
+├── scenario_to_plant_cfg.m
+├── maglev_dynamics_robust.m
+├── run_all_robustness_tests.m
 ├── run_robustness_batch.m
+├── make_controller_sim_input.m
 ├── calculate_common_metrics.m
-├── validate_run.m
-└── export_comparison_tables.m
+├── compare_nominal_baselines.m
+├── summarize_campaign.m
+├── empty_result_row.m
+├── validate_required_files.m
+└── resolve_controller_file.m
 ```
 
 Each experiment record must contain:
@@ -1867,7 +2201,7 @@ failure reason
 all performance metrics
 ```
 
-Minimum run-validity checks:
+Implemented minimum run-validity checks:
 
 - all signals finite;
 - gap remains inside the declared physical envelope;
@@ -1877,7 +2211,7 @@ Minimum run-validity checks:
 - logged signals have consistent timestamps;
 - controller parameters remain bounded.
 
-### 7.4 Phase 7: Common Evaluation Metrics
+### 7.4 Phase 7: Common Evaluation Metrics — Core Implemented
 
 The following raw metrics must be retained for every controller and scenario:
 
@@ -1916,6 +2250,11 @@ The following raw metrics must be retained for every controller and scenario:
 
 Metric definitions and numerical integration rules must be shared by all
 controllers. Variable-step trajectories must use time-weighted integrals.
+
+The core tracking, effort, position, saturation, and run-validity metrics were
+implemented for the parameter campaign. Disturbance recovery metrics and
+noise-statistics aggregation remain to be added in their corresponding
+campaign stages.
 
 ### 7.5 Phase 8: QRI and Safe Operating Region
 
@@ -1982,8 +2321,10 @@ The report can already include finalized chapters on:
 - SMC Lyapunov and reaching analysis;
 - standardized nominal comparison.
 
-The robustness-results chapter must wait until the batch experiments are
-complete.
+The report can now include the parameter-uncertainty methodology, common Gate,
+raw results, adjusted nontrivial pass rates, and failed-case interpretation.
+The complete robustness chapter must still wait for disturbance and noise
+experiments.
 
 GUI development is optional and must not delay:
 
@@ -1997,14 +2338,14 @@ GUI development is optional and must not delay:
 Execute in this exact order:
 
 1. [ ] Commit and tag the frozen four-controller nominal baseline.
-2. [ ] Create one parameterized nonlinear plant for robustness experiments.
-3. [ ] Keep controller parameters nominal and immutable.
-4. [ ] Create `common_experiment_config.m`.
-5. [ ] Create `build_scenario_matrix.m`.
-6. [ ] Implement separate mass and magnetic-constant uncertainty cases.
-7. [ ] Run the mild $\pm5\%$ parameter campaign for all controllers.
-8. [ ] Run the moderate $\pm10\%$ campaign.
-9. [ ] Run the severe $\pm20\%$ campaign.
+2. [x] Create one parameterized nonlinear plant for robustness experiments.
+3. [x] Keep controller parameters nominal and immutable.
+4. [x] Create `common_experiment_config.m`.
+5. [x] Create `build_scenario_matrix.m`.
+6. [x] Implement separate mass and magnetic-constant uncertainty cases.
+7. [x] Run the mild $\pm5\%$ parameter campaign for all controllers.
+8. [x] Run the moderate $\pm10\%$ campaign.
+9. [x] Run the severe $\pm20\%$ campaign.
 10. [ ] Add pulse, step-load, and sinusoidal disturbances.
 11. [ ] Add measurement-noise Monte Carlo experiments.
 12. [ ] Run the combined worst-case scenario.
@@ -2014,9 +2355,9 @@ Execute in this exact order:
 
 The next coding task is therefore:
 
-> Build a shared parameterized nonlinear plant and scenario configuration so
-> PID, LQI, SMC, and AFSMC can be evaluated without modifying any frozen
-> controller parameters.
+> Build and execute the common external-disturbance campaign using pulse,
+> step-load, and sinusoidal mechanical-force profiles while retaining the
+> frozen controllers, common Gate, and existing parameterized plant.
 
 ---
 
@@ -2130,7 +2471,41 @@ Archive.
 rerun_pid_lqi_nominal.m
 pid_lqi_nominal_standardized_results.mat
 pid_lqi_nominal_standardized_comparison.csv
+
+Experiments/Robustness/
+├── common_experiment_config.m
+├── build_scenario_matrix.m
+├── scenario_to_plant_cfg.m
+├── maglev_dynamics_robust.m
+├── run_all_robustness_tests.m
+├── run_robustness_batch.m
+├── make_controller_sim_input.m
+├── calculate_common_metrics.m
+├── compare_nominal_baselines.m
+├── summarize_campaign.m
+├── empty_result_row.m
+├── validate_required_files.m
+├── resolve_controller_file.m
+├── pid_robustness.slx
+├── lqi_robustness.slx
+├── smc_robustness.slx
+├── afsmc_robustness.slx
+├── parameter_uncertainty_scenarios.csv
+├── parameter_uncertainty_scenarios.mat
+├── nominal_sanity_all_controllers.csv
+├── nominal_sanity_comparison.csv
+├── nominal_sanity_all_controllers.mat
+├── parameter_uncertainty_incremental.csv
+├── parameter_uncertainty_all_results.csv
+├── parameter_uncertainty_summary.csv
+└── parameter_uncertainty_campaign_results.mat
 ```
+
+The source scripts, robustness models, frozen scenario definitions, final
+result tables, and campaign MAT file are active scientific artifacts. The
+incremental CSV is a recovery/checkpoint artifact and may be retained with the
+experiment record. Simulink cache files such as `*.slxc` are not scientific
+results and should not be committed.
 
 ### B.6 Repository hygiene
 
@@ -2211,7 +2586,20 @@ AFSMC independent Gate:     PASS
 AFSMC Simulink Gate:        PASS
 AFSMC ODE/Simulink match:   PASS
 Four-controller freeze:     COMPLETE
-Robustness campaign:        NOT STARTED
+Robustness nominal sanity:  PASS FOR ALL FOUR CONTROLLERS
+Parameter scenario matrix:  25 CASES COMPLETE
+Parameter simulations:      100/100 COMPLETE
+Parameter common Gate:      93/100 PASS
+
+Adjusted nontrivial parameter-case pass rates:
+  LQI:    18/18 = 100.0%
+  PID:    17/18 = 94.4%
+  AFSMC:  16/18 = 88.9%
+  SMC:    14/18 = 77.8%
+
+External disturbance:       NOT STARTED
+Measurement noise:          NOT STARTED
+Combined robustness case:   NOT STARTED
 ```
 
 ---
