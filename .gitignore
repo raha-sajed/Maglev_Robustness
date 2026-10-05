@@ -10,3 +10,12 @@ SimulationCache/
 .DS_Store
 .AppleDouble
 .LSOverride
+
+# Frozen controller parameters are required to reproduce experiments.
+!Controllers/PID/pid_final.mat
+!Controllers/LQI/lqi_final.mat
+!Controllers/SMC/smc_final.mat
+!Controllers/Adaptive_Fuzzy_SMC/afsmc_final.mat
+
+# Local chat workspace and generated chat artifacts.
+/2026-10-05/
