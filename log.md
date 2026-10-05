@@ -2606,3 +2606,25 @@ Combined robustness case:   NOT STARTED
 
 *End of Project Log — update after each controller-design, stability, and
 robustness milestone.*
+
+## 5 October 2026: External disturbance infrastructure
+
+Added the v1 force campaign, scenario builder, rejection/recovery metrics, deterministic infrastructure checks, and protocol under Experiments/Robustness. The protocol defines 18 nominal-plant force cases per controller and 72 disturbance simulations. Results are stored separately under Results/Disturbance with per-case traces. Frozen controller gains and Simulink models were not edited. Infrastructure tests passed in MATLAB R2022a and Code Analyzer reported no findings. The numerical campaign is not verified: batch execution stopped making observable progress at the first PID nominal simulation. No new disturbance outcomes are claimed. Frozen controller MAT files are now explicitly allowed by .gitignore for reproducibility. See Experiments/Robustness/DISTURBANCE_PROTOCOL.md for execution and interpretation.
+
+
+## Verified disturbance campaign: 5 October 2026
+
+The user completed run_disturbance_campaign(true) in the existing MATLAB R2022a session. Verified saved tables under Results/Disturbance/20261005_152536_654: 4/4 frozen nominal matches and 72 unique controller/scenario combinations. All 72 passed simulation completion, actual force profile, pre-disturbance tracking, safety/tracking and recovery gates. There are 72 per-case MAT traces plus campaign.mat.
+
+Worst post-disturbance peak error (mm), by pulse / step / sine:
+
+| Controller | Pulse | Step | Sine |
+|---|---:|---:|---:|
+| PID | 0.356724 | 0.303493 | 0.310056 |
+| LQI | 0.064429 | 0.064429 | 0.057007 |
+| SMC | 0.000981 | 0.000981 | 0.000846 |
+| AFSMC | 0.095875 | 0.095875 | 0.021733 |
+
+SMC has the smallest peak and RMS errors in this nominal-plant force campaign. AFSMC has smaller sine error than LQI, but greater worst pulse/step peak error. No overall robustness ranking follows from this result; the parameter campaign and force campaign test different conditions. Recovery=0 means the trajectory is already inside the 0.05 mm acceptance band at the recovery anchor; it does not establish instantaneous convergence. Whole-run current peaks and saturation include the initial transient before force onset. Near-zero numerical residuals are not sensor accuracy claims.
+
+Next: inspect retained response/force traces and numerical sensitivity before freezing the disturbance report, then implement a documented common measurement/velocity estimation path and noise Monte Carlo campaign.
