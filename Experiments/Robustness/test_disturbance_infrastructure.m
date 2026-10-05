@@ -51,5 +51,14 @@ out.disturbance_force_out=timeseries(zeros(size(t)),t);
 row=empty_result_row(); row.CommonGatePass=true;
 row=calculate_disturbance_metrics(row,out,scenarios(1,:),cfg);
 assert(~row.ForceProfilePass && ~row.CommonGatePass);
+% Run folders must be unique and preserve files from earlier runs.
+test_root = tempname; mkdir(test_root);
+cleanup = onCleanup(@() rmdir(test_root,'s'));
+first = create_disturbance_run_folder(test_root);
+sentinel = fullfile(first,'sentinel.txt');
+fid = fopen(sentinel,'w'); fprintf(fid,'preserve'); fclose(fid);
+second = create_disturbance_run_folder(test_root);
+assert(endsWith(first,'run_001') && endsWith(second,'run_002'));
+assert(isfile(sentinel) && isfolder(fullfile(second,'traces')));
 fprintf('Disturbance infrastructure tests passed.\n');
 end

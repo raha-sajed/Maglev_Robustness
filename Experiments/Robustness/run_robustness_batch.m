@@ -42,7 +42,11 @@ for controller_index = 1:numel(controllers)
                 row = calculate_disturbance_metrics(row, simulation_output, scenario, cfg);
             end
             if string(scenario.Stage) == "disturbance"
-                trace_file = fullfile(fileparts(incremental_file), ...
+                trace_folder = fileparts(incremental_file);
+                if isfield(cfg,'output') && isfield(cfg.output,'trace_folder')
+                    trace_folder = cfg.output.trace_folder;
+                end
+                trace_file = fullfile(trace_folder, ...
                     char(controller+"_"+string(scenario.ScenarioID)+".mat"));
                 save(trace_file,'simulation_output','scenario','cfg','-v7.3');
             end

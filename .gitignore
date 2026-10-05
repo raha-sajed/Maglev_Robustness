@@ -19,3 +19,7 @@ SimulationCache/
 
 # Local chat workspace and generated chat artifacts.
 /2026-10-05/
+
+# Incomplete disturbance attempts and recovery checkpoints are local artifacts.
+/Results/Disturbance/archive/
+/Results/Disturbance/**/diagnostics/*.csv

@@ -1,0 +1,13 @@
+{
+  "original_folder": "Results/Disturbance/20261005_152536_654",
+  "current_folder": "Results/Disturbance/nominal_force_v1/run_001",
+  "csv_sha256": {
+    "summary.csv": "1eabc14fef75828da5bb4aecaad2e31d72a61caff62ea661983e646ba1753aae",
+    "scenarios.csv": "9089ddfd4c5f21d2f380b7703f5bb15c274554ed23f952dbb092d7493cf3f7bc",
+    "nominal_checkpoint.csv": "1e12526530bd7a64e44954de10b1f954f8e1bc54ab8bcf44ff422380ccce44ff",
+    "nominal_validation.csv": "cf0a33ed6bc50b0193ecb2e2b91dcdd9d5ab56f5d6eab8598bdcc588e7fa3e79",
+    "all_results.csv": "517aaa11dc8a43d4bb356706d1ff85162655a17d0d3bc9f9e111474c43c78f6e",
+    "checkpoint.csv": "517aaa11dc8a43d4bb356706d1ff85162655a17d0d3bc9f9e111474c43c78f6e"
+  },
+  "note": "Directory layout changed only; CSV contents unchanged. Per-case MAT traces moved to traces/. Checkpoints moved to diagnostics/."
+}

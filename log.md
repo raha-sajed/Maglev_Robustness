@@ -2614,7 +2614,7 @@ Added the v1 force campaign, scenario builder, rejection/recovery metrics, deter
 
 ## Verified disturbance campaign: 5 October 2026
 
-The user completed run_disturbance_campaign(true) in the existing MATLAB R2022a session. Verified saved tables under Results/Disturbance/20261005_152536_654: 4/4 frozen nominal matches and 72 unique controller/scenario combinations. All 72 passed simulation completion, actual force profile, pre-disturbance tracking, safety/tracking and recovery gates. There are 72 per-case MAT traces plus campaign.mat.
+The user completed run_disturbance_campaign(true) in the existing MATLAB R2022a session. Verified saved tables under Results/Disturbance/nominal_force_v1/run_001: 4/4 frozen nominal matches and 72 unique controller/scenario combinations. All 72 passed simulation completion, actual force profile, pre-disturbance tracking, safety/tracking and recovery gates. There are 72 per-case MAT traces plus campaign.mat.
 
 Worst post-disturbance peak error (mm), by pulse / step / sine:
 
@@ -2628,3 +2628,7 @@ Worst post-disturbance peak error (mm), by pulse / step / sine:
 SMC has the smallest peak and RMS errors in this nominal-plant force campaign. AFSMC has smaller sine error than LQI, but greater worst pulse/step peak error. No overall robustness ranking follows from this result; the parameter campaign and force campaign test different conditions. Recovery=0 means the trajectory is already inside the 0.05 mm acceptance band at the recovery anchor; it does not establish instantaneous convergence. Whole-run current peaks and saturation include the initial transient before force onset. Near-zero numerical residuals are not sensor accuracy claims.
 
 Next: inspect retained response/force traces and numerical sensitivity before freezing the disturbance report, then implement a documented common measurement/velocity estimation path and noise Monte Carlo campaign.
+
+## Disturbance layout review: 5 October 2026
+
+Reorganized the verified force experiment as Results/Disturbance/nominal_force_v1/run_001. The original folder was 20261005_152536_654. All CSV contents were preserved byte-for-byte; layout_migration.json records their hashes. Per-case MAT files are under traces/, temporary checkpoints under diagnostics/, and the incomplete batch attempt under a local ignored archive/. Future invocations allocate run_002, run_003, etc.; dates remain in campaign metadata. Added a unique-folder preservation test, Results/Disturbance/README.md and DISTURBANCE_GUIDE.md. Numerical experiment conditions and metric definitions were not changed by this reorganization.

@@ -38,13 +38,13 @@ campaign = run_disturbance_campaign(false); % Four nominal checks only
 campaign = run_disturbance_campaign(true);  % Nominal checks, then 72 force cases
 ```
 
-Each invocation writes a separate timestamped folder under Results/Disturbance. It contains nominal validation, frozen scenarios, checkpoint, final results, summary, campaign configuration and per-case simulation outputs. Existing parameter and nominal result files are not overwritten. Checkpoints support diagnosis, not automatic resume. Keep the Git revision and MATLAB/Simulink versions with reported results. Do not tune controllers after inspecting this campaign without declaring a new comparison version.
+Each invocation writes a new numbered folder under Results/Disturbance/nominal_force_v1, such as run_001 or run_002. The run timestamp is recorded in campaign.mat. It contains nominal validation, frozen scenarios, final results, summary and campaign configuration; temporary checkpoints are under diagnostics/ and per-case simulation outputs are under traces/. Existing parameter and nominal result files are not overwritten. Checkpoints support diagnosis, not automatic resume. Keep the Git revision and MATLAB/Simulink versions with reported results. Do not tune controllers after inspecting this campaign without declaring a new comparison version.
 
 ## Validation status
 
-Infrastructure assertions passed in MATLAB R2022a, including force sign/timing, rejection of missing injection, zero-mean oscillation and insufficient recovery duration. MATLAB Code Analyzer reported no findings for the seven new/changed code files. The numerical campaign remains unverified: the separate batch process stopped making observable progress during the first PID nominal simulation. No disturbance results or controller ranking are established by this implementation.
+Infrastructure assertions passed in MATLAB R2022a, including force sign/timing, rejection of missing injection, zero-mean oscillation and insufficient recovery duration. MATLAB Code Analyzer reported no findings for the seven new/changed code files. The initial separate batch process stalled during its first PID nominal simulation. The later desktop run completed; its verified outcomes are listed below.
 
 
 ## Completed desktop run
 
-The user subsequently completed the campaign in MATLAB R2022a. The saved run Results/Disturbance/20261005_152536_654 contains 4/4 nominal matches, 72/72 completed disturbance cases and 72/72 passes for force injection, safety/tracking and recovery. The earlier stalled batch attempt remains incomplete and separate. See log.md for interpretation; do not infer an overall controller ranking from this nominal-plant force campaign.
+The user subsequently completed the campaign in MATLAB R2022a. The saved run Results/Disturbance/nominal_force_v1/run_001 contains 4/4 nominal matches, 72/72 completed disturbance cases and 72/72 passes for force injection, safety/tracking and recovery. The earlier stalled batch attempt remains incomplete and separate. See log.md for interpretation; do not infer an overall controller ranking from this nominal-plant force campaign.

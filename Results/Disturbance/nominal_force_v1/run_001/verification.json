@@ -1,0 +1,16 @@
+{
+  "status": "PASS",
+  "nominal_matches": 4,
+  "scenario_count": 18,
+  "result_count": 72,
+  "summary_groups": 12,
+  "raw_trace_count": 72,
+  "raw_trace_metrics_recomputed_in": "MATLAB R2022a",
+  "maximum_metric_difference": 5e-16,
+  "csv_hashes_preserved": true,
+  "summary_aggregates_rechecked": true,
+  "folder_preservation_test": "PASS",
+  "source_comment_language": "English",
+  "scope": "Nominal-plant external force campaign only. Solver-sensitivity, noise and combined scenarios remain unverified.",
+  "git_revision_before_layout_commit": "ebfb77c052b23c31e6d5b581bff31341f6f3217c"
+}
