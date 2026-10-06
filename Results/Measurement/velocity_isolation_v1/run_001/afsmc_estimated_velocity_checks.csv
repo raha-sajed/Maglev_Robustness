@@ -1,0 +1,9 @@
+Check,Pass
+Sensor schedule,1
+Solver sensor hits,1
+Zero-noise samples,1
+Estimator log alignment,1
+Estimator identity,1
+Estimator initialization,1
+Position sample agreement,1
+Controller velocity isolation,1

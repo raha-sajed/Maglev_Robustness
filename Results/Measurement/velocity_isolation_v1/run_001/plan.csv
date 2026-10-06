@@ -1,0 +1,5 @@
+Controller,FeedbackMode,SensorPeriod_s,EstimatorTau_s,MaxStep_s,RelTol,AbsTol
+SMC,estimated_velocity,0.001,0.01,0.00025,1e-09,1e-11
+SMC,true_velocity,0.001,0.01,0.00025,1e-09,1e-11
+AFSMC,estimated_velocity,0.001,0.01,0.00025,1e-09,1e-11
+AFSMC,true_velocity,0.001,0.01,0.00025,1e-09,1e-11
