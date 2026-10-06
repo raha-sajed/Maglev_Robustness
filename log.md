@@ -5,7 +5,7 @@
 **Institution:** K. N. Toosi 
 **Supervisor:** Dr. Hamid Khaloozadeh
 **Start Date:** 12 September 2026
-**Last Updated:** 4 October 2026
+**Last Updated:** 6 October 2026
 
 ---
 
@@ -1901,7 +1901,7 @@ metrics.
 | Adaptive Fuzzy-SMC nominal design | Complete | Derivation, ODE, Simulink, and baseline freeze |
 | Robustness scenario engine | Complete | Shared plant, 25-case matrix, batch runner, and CSV/MAT export |
 | Four-controller parameter-uncertainty comparison | Complete | 100/100 runs completed; 93 common-Gate passes |
-| External-disturbance comparison | Not started | Pulse, step, and sinusoidal profiles are next |
+| External-disturbance comparison | Campaign and selected-case solver sensitivity complete | 72/72 force gates; 24/24 sensitivity cases; final plot review pending |
 | Measurement-noise comparison | Not started | Common sensor path and 30-seed Monte Carlo required |
 | QRI and Safe Operating Region | Not started | Depends on robustness dataset |
 | GUI | Deferred | Optional after core technical results |
@@ -2346,18 +2346,18 @@ Execute in this exact order:
 7. [x] Run the mild $\pm5\%$ parameter campaign for all controllers.
 8. [x] Run the moderate $\pm10\%$ campaign.
 9. [x] Run the severe $\pm20\%$ campaign.
-10. [ ] Add pulse, step-load, and sinusoidal disturbances.
+10. [x] Add and run pulse, step-load, and sinusoidal disturbances (72/72 gates passed).
 11. [ ] Add measurement-noise Monte Carlo experiments.
 12. [ ] Run the combined worst-case scenario.
 13. [ ] Export a common long-format results table.
 14. [ ] Estimate the Safe Operating Region.
 15. [ ] Define QRI only after raw metrics and failure rules are frozen.
 
-The next coding task is therefore:
+The next review task is therefore:
 
-> Build and execute the common external-disturbance campaign using pulse,
-> step-load, and sinusoidal mechanical-force profiles while retaining the
-> frozen controllers, common Gate, and existing parameterized plant.
+> Inspect the retained disturbance response and force plots. Selected-case
+> solver sensitivity has passed; after the plot review, define the common
+> measurement and velocity-estimation path before implementing noise tests.
 
 ---
 
@@ -2597,7 +2597,8 @@ Adjusted nontrivial parameter-case pass rates:
   AFSMC:  16/18 = 88.9%
   SMC:    14/18 = 77.8%
 
-External disturbance:       NOT STARTED
+External disturbance:       72/72 FORCE GATES PASS
+Solver sensitivity:         24/24 SELECTED CASES PASS (72 NEW RUNS)
 Measurement noise:          NOT STARTED
 Combined robustness case:   NOT STARTED
 ```
@@ -2632,3 +2633,31 @@ Next: inspect retained response/force traces and numerical sensitivity before fr
 ## Disturbance layout review: 5 October 2026
 
 Reorganized the verified force experiment as Results/Disturbance/nominal_force_v1/run_001. The original folder was 20261005_152536_654. All CSV contents were preserved byte-for-byte; layout_migration.json records their hashes. Per-case MAT files are under traces/, temporary checkpoints under diagnostics/, and the incomplete batch attempt under a local ignored archive/. Future invocations allocate run_002, run_003, etc.; dates remain in campaign metadata. Added a unique-folder preservation test, Results/Disturbance/README.md and DISTURBANCE_GUIDE.md. Numerical experiment conditions and metric definitions were not changed by this reorganization.
+
+
+## Solver sensitivity verified: 6 October 2026
+
+The user executed run_disturbance_solver_sensitivity(true) from the project root in MATLAB R2022a. Saved results were reviewed under Results/Disturbance/solver_sensitivity_v1/run_001. Six 10%-weight force scenarios (pulse, step, sine; both directions) were evaluated for all four frozen controllers. The 24 original results were reused as the baseline and 72 new simulations were completed. Each refinement has 24 passing common gates and 24 retained raw traces.
+
+| Setting | MaxStep (s) | RelTol | AbsTol |
+|---|---:|---:|---:|
+| Original | 1e-3 | 1e-8 | 1e-10 |
+| Half step | 5e-4 | 1e-8 | 1e-10 |
+| Quarter step | 2.5e-4 | 1e-8 | 1e-10 |
+| Tight tolerances | 2.5e-4 | 1e-9 | 1e-11 |
+
+Acceptance requires preservation of the simulation and force/safety/tracking/recovery gates, peak and RMS differences within max(1% of the refined value, 1e-6 mm), and recovery-time differences within 2 ms. All 24 cases passed the half-to-quarter, quarter-to-tight and original-to-tight comparisons (6/6 for each controller).
+
+Largest original-to-tight differences across the selected cases:
+
+| Metric | Maximum absolute difference |
+|---|---:|
+| Post-disturbance peak error | 1.6297064e-5 mm |
+| Post-disturbance RMS error | 3.2740713e-7 mm |
+| Recovery time | 6.5352803e-4 s (0.654 ms) |
+
+The output contains 96 projected result rows (24 original plus 72 refined), 96 pairwise comparison rows and a 24-row acceptance summary. Solver settings, selected scenarios and current input SHA-256 hashes are recorded alongside the results.
+
+The original solver settings are retained: the selected cases satisfy the declared numerical-sensitivity limits. This is a refinement check for the tested scenarios and metrics, not a formal global error bound, a test of another solver family, or evidence of noise/combined-condition robustness. Very small steady-state residuals remain numerical simulation quantities.
+
+Next single step: review disturbance response/force plots. Controller gains and Simulink models remain frozen.
