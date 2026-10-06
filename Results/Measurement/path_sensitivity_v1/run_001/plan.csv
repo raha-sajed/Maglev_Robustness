@@ -1,0 +1,15 @@
+Controller,SettingID,SensorPeriod_s,EstimatorTau_s
+PID,reference,0.001,NaN
+PID,sensor_half,0.0005,NaN
+LQI,reference,0.001,0.01
+LQI,tau_half,0.001,0.005
+LQI,tau_double,0.001,0.02
+LQI,sensor_half,0.0005,0.01
+SMC,reference,0.001,0.01
+SMC,tau_half,0.001,0.005
+SMC,tau_double,0.001,0.02
+SMC,sensor_half,0.0005,0.01
+AFSMC,reference,0.001,0.01
+AFSMC,tau_half,0.001,0.005
+AFSMC,tau_double,0.001,0.02
+AFSMC,sensor_half,0.0005,0.01

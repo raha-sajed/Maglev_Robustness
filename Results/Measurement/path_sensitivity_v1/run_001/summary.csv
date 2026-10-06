@@ -1,0 +1,5 @@
+SettingID,CaseCount,PassCount,AllPass
+reference,4,4,1
+tau_half,3,3,1
+tau_double,3,3,1
+sensor_half,4,4,1
