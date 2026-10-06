@@ -1,0 +1,7 @@
+Check,Pass
+Sensor schedule,1
+Solver sensor hits,1
+Zero-noise samples,1
+Position sample agreement,1
+Sensor initialization,1
+PID measured-error identity,1

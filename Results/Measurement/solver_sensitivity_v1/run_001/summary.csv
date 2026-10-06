@@ -1,0 +1,5 @@
+Controller,ComparisonCount,PassCount,AllPass
+PID,3,3,1
+LQI,3,3,1
+SMC,3,1,0
+AFSMC,3,0,0
