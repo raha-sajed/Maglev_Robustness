@@ -1901,7 +1901,7 @@ metrics.
 | Adaptive Fuzzy-SMC nominal design | Complete | Derivation, ODE, Simulink, and baseline freeze |
 | Robustness scenario engine | Complete | Shared plant, 25-case matrix, batch runner, and CSV/MAT export |
 | Four-controller parameter-uncertainty comparison | Complete | 100/100 runs completed; 93 common-Gate passes |
-| External-disturbance comparison | Campaign and selected-case solver sensitivity complete | 72/72 force gates; 24/24 sensitivity cases; final plot review pending |
+| External-disturbance comparison | Campaign, selected-case solver sensitivity and plot review complete | 72/72 force gates; 24/24 sensitivity cases; six severe-case response plots reviewed |
 | Measurement-noise comparison | Not started | Common sensor path and 30-seed Monte Carlo required |
 | QRI and Safe Operating Region | Not started | Depends on robustness dataset |
 | GUI | Deferred | Optional after core technical results |
@@ -2355,9 +2355,9 @@ Execute in this exact order:
 
 The next review task is therefore:
 
-> Inspect the retained disturbance response and force plots. Selected-case
-> solver sensitivity has passed; after the plot review, define the common
-> measurement and velocity-estimation path before implementing noise tests.
+> Define the common measurement and velocity-estimation path before
+> implementing noise tests. The disturbance campaign, selected-case solver
+> sensitivity and severe-case plot review are complete.
 
 ---
 
@@ -2661,3 +2661,16 @@ The output contains 96 projected result rows (24 original plus 72 refined), 96 p
 The original solver settings are retained: the selected cases satisfy the declared numerical-sensitivity limits. This is a refinement check for the tested scenarios and metrics, not a formal global error bound, a test of another solver family, or evidence of noise/combined-condition robustness. Very small steady-state residuals remain numerical simulation quantities.
 
 Next single step: review disturbance response/force plots. Controller gains and Simulink models remain frozen.
+
+
+## Disturbance plot review: 6 October 2026
+
+Added and reviewed plot_disturbance_comparison.m using the retained raw traces. The six 10%-weight force scenarios (pulse, step and sine, both directions) show all four frozen controllers, covering 24 responses. The final figures are retained under Results/Disturbance/nominal_force_v1/run_001/figures/review_002; the earlier review_001 is preserved.
+
+Each main figure contains three panels: applied force, signed position error and control current. Shared controller colors and axis limits support comparison across scenarios. The displayed interval is 0.8 to 5 s, so current plots exclude the initial transient. The position-error reference lines mark the +/-0.05 mm tracking band, not the plant safety limits. All six main figures were visually reviewed.
+
+Absolute-error logarithmic plots are retained separately under details/. Their sharp downward notches occur when signed error crosses zero; the displayed 1e-6 mm floor prevents logarithms of zero and does not modify raw samples or metrics. Moving these plots out of the main figures makes the physical responses easier to interpret.
+
+MATLAB R2022a generated six main and six supplementary plots in PNG and SVG formats. Code Analyzer reported no findings. The 24-row plot_checks.csv is identical between review_001 and review_002; checked trace peak errors match the saved campaign metrics within 1e-9 mm. No simulations were rerun for the layout correction, and controller gains, Simulink models and campaign data were unchanged.
+
+Next single step: define the common measurement and velocity-estimation path, including noise injection, estimator initialization and fair controller inputs. Measurement-noise and combined-condition experiments have not started.
