@@ -1902,7 +1902,7 @@ metrics.
 | Robustness scenario engine | Complete | Shared plant, 25-case matrix, batch runner, and CSV/MAT export |
 | Four-controller parameter-uncertainty comparison | Complete | 100/100 runs completed; 93 common-Gate passes |
 | External-disturbance comparison | Campaign, selected-case solver sensitivity and plot review complete | 72/72 force gates; 24/24 sensitivity cases; six severe-case response plots reviewed |
-| Measurement-noise comparison | Not started | Common sensor path and 30-seed Monte Carlo required |
+| Measurement-noise comparison | Zero-noise measurement-path checks complete; noisy simulations not started | 4/4 ideal baseline matches; 4/4 common gates; sensor/estimator sensitivity and 30-seed Monte Carlo pending |
 | QRI and Safe Operating Region | Not started | Depends on robustness dataset |
 | GUI | Deferred | Optional after core technical results |
 | Final report | In progress | Modeling and baseline sections can already be drafted |
@@ -2355,9 +2355,10 @@ Execute in this exact order:
 
 The next review task is therefore:
 
-> Define the common measurement and velocity-estimation path before
-> implementing noise tests. The disturbance campaign, selected-case solver
-> sensitivity and severe-case plot review are complete.
+> Check sensitivity to the common sensor period and velocity-estimator time
+> constant before freezing the noise-test configuration. All four controllers
+> passed their initial zero-noise measurement-path checks; noisy simulations
+> and combined-condition experiments have not started.
 
 ---
 
@@ -2674,3 +2675,27 @@ Absolute-error logarithmic plots are retained separately under details/. Their s
 MATLAB R2022a generated six main and six supplementary plots in PNG and SVG formats. Code Analyzer reported no findings. The 24-row plot_checks.csv is identical between review_001 and review_002; checked trace peak errors match the saved campaign metrics within 1e-9 mm. No simulations were rerun for the layout correction, and controller gains, Simulink models and campaign data were unchanged.
 
 Next single step: define the common measurement and velocity-estimation path, including noise injection, estimator initialization and fair controller inputs. Measurement-noise and combined-condition experiments have not started.
+
+
+## Zero-noise measurement-path checks: 6 October 2026
+
+Defined MEASUREMENT_PATH_DESIGN.md and implemented measurement_velocity_path.m. The helper prepares seeded position noise using a private random stream, samples position, initializes the estimator from the first measured position, and evaluates the continuous filtered differentiator dq/dt = (x_meas-q)/tau, v_hat = (x_meas-q)/tau. Its 11 isolated MATLAB unit tests passed. Native Simulink blocks implement the sensor and estimator in temporary experimental model copies; the helper itself is not embedded as a code-generation block.
+
+Added independent run_lqi_measurement_sanity.m, run_smc_measurement_sanity.m, run_afsmc_measurement_sanity.m and run_pid_measurement_sanity.m. All controllers receive position sampled every 1 ms and held between sensor events. LQI, SMC and AFSMC use the same velocity estimator with candidate tau = 10 ms. PID retains its frozen derivative filter and receives no separate velocity estimate. The shared helper preparation schema includes tau in PID metadata, but PID does not use that setting.
+
+The user executed all four runners in MATLAB R2022a. Reviewed all 16 saved CSV files under Results/Measurement/<controller>_zero_noise_v1/run_001. Each controller has one ideal-feedback result matching its retained baseline and one zero-noise measurement-path result passing the common completion, finite-state, gap/current envelope and final tracking gates. The three velocity-feedback controllers each passed seven diagnostic checks; PID passed six, including the measured-error identity.
+
+| Controller | Whole-run RMSE (mm) | Absolute mean final error (mm) | Min current (A) | Max current (A) | Estimated saturation duration (s) |
+|---|---:|---:|---:|---:|---:|
+| PID | 0.10951763 | 0.0000270363 | 0 | 1 | 0.00318706 |
+| LQI | 0.10446509 | 0.000000482200 | 0.16694400 | 0.53979659 | 0 |
+| SMC | 0.10231854 | 0.00883869 | 0.26945040 | 0.39452196 | 0 |
+| AFSMC | 0.11456731 | 0.00145153 | 0.29634211 | 0.37805942 | 0 |
+
+The final-error gate is 0.05 mm. Whole-run RMSE includes the initial 9-to-8 mm transient. The final-error metric is the absolute time-weighted mean over the last 10% of the run, not a maximum-error bound. Saturation duration is the existing sampled-data trapezoidal estimate using the near-limit masks; PID reaching both current limits does not invalidate its passing gate. Small numerical residuals are not hardware sensor-accuracy claims. These outcomes do not establish a noise-robustness ranking.
+
+The LQI runner initially assumed identical diagnostic time grids. Saved data showed 2001 discrete position samples and 2109 continuous estimator samples. Corrected the diagnostic lookup to reconstruct held position at estimator times and retain checks on continuous-state alignment. Rechecked the saved LQI traces without rerunning simulations: all seven checks passed. The later runners use the corrected handling.
+
+Original controller models and frozen gain files remain unchanged. Temporary experimental models are removed after execution; raw traces and input/report MAT files remain local. Repeated runs allocate new run_NNN folders. The zero-noise sensor/estimator settings are still candidates, not final noise-test tuning.
+
+Next single step: implement a common zero-noise sensitivity runner for tau = 5, 10 and 20 ms at a 1 ms sensor period, and sensor periods of 0.5 and 1 ms at the common 10 ms tau. PID participates in sensor-period checks only. Preserve all outcomes, including failures, and do not retune frozen controller gains. After this check, assess solver refinement with fixed sensor settings before starting the 30-seed noise campaign.
