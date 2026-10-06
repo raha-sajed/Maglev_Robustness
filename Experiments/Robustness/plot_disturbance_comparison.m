@@ -4,7 +4,8 @@ function review = plot_disturbance_comparison(baseline_folder)
 %   An optional baseline_folder selects another completed disturbance run.
 %   Six 10%-weight cases are exported with identical controller colors,
 %   time limits and panel scales. Raw traces and result tables are unchanged.
-%   Absolute-error plots clip values below 1e-6 mm for display only.
+%   Main plots show force, signed error and applied current. Separate detail
+%   plots clip absolute errors below 1e-6 mm for log-scale display only.
 
 folder = fileparts(mfilename('fullpath'));
 root = fileparts(fileparts(folder));
@@ -69,6 +70,7 @@ while isfolder(fullfile(parent,sprintf('review_%03d',run_index)))
     run_index = run_index+1;
 end
 output = fullfile(parent,sprintf('review_%03d',run_index)); mkdir(output);
+details = fullfile(output,'details'); mkdir(details);
 peak_limit = max(0.06,1.1*peak_limit);
 current_padding = max(0.005,0.1*diff(current_limits));
 current_limits = current_limits+[-current_padding,current_padding];
@@ -77,9 +79,9 @@ profile_names = ["Pulse","Step","Sine (5 Hz)"];
 for s = 1:6
     scenario = scenarios(s,:);
     id = char(scenario.ScenarioID);
-    fig = figure('Visible','off','Color','w','Position',[100 100 1150 1050]);
+    fig = figure('Visible','off','Color','w','Position',[100 100 1150 850]);
     cleanup = onCleanup(@() close(fig));
-    layout = tiledlayout(fig,4,1,'TileSpacing','compact','Padding','compact');
+    layout = tiledlayout(fig,3,1,'TileSpacing','compact','Padding','compact');
     title(layout,sprintf('%s | F = %+.5f N | nominal plant, frozen controllers', ...
         char(profile_names(scenario.DisturbanceMode)),scenario.DisturbanceAmplitude_N), ...
         'Interpreter','none');
@@ -88,29 +90,19 @@ for s = 1:6
     reference = traces{s,1};
     plot(ax,reference.tf,reference.force,'k','LineWidth',1.4);
     ylabel(ax,'Force (N)'); ylim(ax,[-0.115 0.115]);
-    decorate_axis(ax,scenario,cfg);
+    decorate_axis(ax,scenario,cfg,true);
 
     ax = nexttile(layout); hold(ax,'on');
     for c=1:4
         trace=traces{s,c};
         plot(ax,trace.t,trace.error_mm,'Color',colors(c,:),'LineWidth',1.3);
     end
-    yline(ax,0.05,'--','Color',[0.5 0.5 0.5],'HandleVisibility','off');
-    yline(ax,-0.05,'--','Color',[0.5 0.5 0.5],'HandleVisibility','off');
+    yline(ax,0.05,'--','+0.05 mm','Color',[0.5 0.5 0.5], ...
+        'LabelHorizontalAlignment','left','HandleVisibility','off');
+    yline(ax,-0.05,'--','-0.05 mm','Color',[0.5 0.5 0.5], ...
+        'LabelHorizontalAlignment','left','HandleVisibility','off');
     ylabel(ax,'Position error (mm)'); ylim(ax,[-peak_limit peak_limit]);
     legend(ax,cellstr(controllers),'Location','northeast','Orientation','horizontal');
-    decorate_axis(ax,scenario,cfg);
-
-    ax = nexttile(layout); hold(ax,'on');
-    for c=1:4
-        trace=traces{s,c};
-        plot(ax,trace.t,max(abs(trace.error_mm),display_floor_mm), ...
-            'Color',colors(c,:),'LineWidth',1.3);
-    end
-    ax.YScale='log';
-    yline(ax,0.05,'--','Color',[0.5 0.5 0.5],'HandleVisibility','off');
-    ylabel(ax,'Absolute error (mm)'); ylim(ax,[display_floor_mm peak_limit]);
-    title(ax,'Log scale; values below 1e-6 mm clipped for display only');
     decorate_axis(ax,scenario,cfg);
 
     ax = nexttile(layout); hold(ax,'on');
@@ -124,6 +116,28 @@ for s = 1:6
     exportgraphics(layout,fullfile(output,[id '.png']),'Resolution',200);
     print(fig,fullfile(output,[id '.svg']),'-dsvg');
     clear cleanup;
+
+    fig = figure('Visible','off','Color','w','Position',[100 100 1150 420]);
+    cleanup = onCleanup(@() close(fig));
+    ax = axes('Parent',fig); hold(ax,'on');
+    for c=1:4
+        trace=traces{s,c};
+        plot(ax,trace.t,max(abs(trace.error_mm),display_floor_mm), ...
+            'Color',colors(c,:),'LineWidth',1.3);
+    end
+    ax.YScale='log';
+    yline(ax,0.05,'--','0.05 mm band','Color',[0.5 0.5 0.5], ...
+        'LabelHorizontalAlignment','left','HandleVisibility','off');
+    ylabel(ax,'Absolute position error (mm)'); xlabel(ax,'Time (s)');
+    ylim(ax,[display_floor_mm peak_limit]);
+    title(ax,{[id ' | absolute error detail'], ...
+        'Log scale; values below 1e-6 mm clipped for display only'}, ...
+        'Interpreter','none');
+    legend(ax,cellstr(controllers),'Location','northeast','Orientation','horizontal');
+    decorate_axis(ax,scenario,cfg,true);
+    exportgraphics(ax,fullfile(details,[id '_absolute_error.png']),'Resolution',200);
+    print(fig,fullfile(details,[id '_absolute_error.svg']),'-dsvg');
+    clear cleanup;
 end
 review = struct('baseline_folder',baseline_folder,'output_folder',output, ...
     'time_window_s',[0.8 cfg.test.stop_time],'display_floor_mm',display_floor_mm, ...
@@ -133,7 +147,8 @@ fid = fopen(fullfile(output,'README.txt'),'w');
 assert(fid>=0,'Cannot write plot description.');
 cleanup = onCleanup(@() fclose(fid));
 fprintf(fid,['Six 10%%-weight force comparisons from retained raw traces.\n', ...
-    'Panels: force, signed position error, absolute error on log scale, applied current.\n', ...
+    'Main panels: force, signed position error, applied current.\n', ...
+    'Supplementary absolute-error log plots are saved separately under details/.\n', ...
     'All plots use the same colors, scales and time window (0.8 to 5 s).\n', ...
     'Dashed horizontal lines mark the 0.05 mm tracking band.\n', ...
     'Vertical lines mark force onset/removal; the step remains active.\n', ...
@@ -141,7 +156,7 @@ fprintf(fid,['Six 10%%-weight force comparisons from retained raw traces.\n', ..
     'Initial current transient before 0.8 s is excluded.\n', ...
     'Zero recovery time means already within the band, not instantaneous convergence.\n', ...
     'These are deterministic nominal-plant simulations, not sensor-accuracy evidence.\n']);
-fprintf('Exported six force comparisons to: %s\n',output);
+fprintf('Exported six main comparisons and six separate log details to: %s\n',output);
 end
 
 function [time,values] = read_signal(signal)
@@ -151,12 +166,15 @@ assert(numel(time)==numel(values) && all(diff(time)>0) && ...
     all(isfinite(time)) && all(isfinite(values)), 'Invalid raw signal.');
 end
 
-function decorate_axis(ax,scenario,cfg)
+function decorate_axis(ax,scenario,cfg,show_labels)
+if nargin<4, show_labels=false; end
+on_label=''; off_label='';
+if show_labels, on_label='Force on'; off_label='Force off'; end
 grid(ax,'on'); xlim(ax,[0.8 cfg.test.stop_time]);
-xline(ax,scenario.DisturbanceStart_s,':','Color',[0.5 0.5 0.5], ...
+xline(ax,scenario.DisturbanceStart_s,':',on_label,'Color',[0.5 0.5 0.5], ...
     'HandleVisibility','off');
 if scenario.DisturbanceMode~=2
-    xline(ax,scenario.DisturbanceEnd_s,':','Color',[0.5 0.5 0.5], ...
+    xline(ax,scenario.DisturbanceEnd_s,':',off_label,'Color',[0.5 0.5 0.5], ...
         'HandleVisibility','off');
 end
 ax.FontSize=10;
