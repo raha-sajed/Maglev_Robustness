@@ -1,0 +1,5 @@
+Setting,MaxStep_s,RelTol,AbsTol
+original,0.001,1e-08,1e-10
+step_half,0.0005,1e-08,1e-10
+step_quarter,0.00025,1e-08,1e-10
+tight,0.00025,1e-09,1e-11
