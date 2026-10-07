@@ -162,7 +162,7 @@ parameter_bound_check = ...
 
 overall_pass = ...
     finite_check && positive_gap_check && tracking_check && ...
-    sliding_check && current_limit_check && radicand_check && ...
+    sliding_check && current_limit_check && raw_current_check && radicand_check && ...
     parameter_bound_check;
 
 %% 6. Display results
@@ -255,6 +255,7 @@ afsmc_final.validation.positive_gap = positive_gap_check;
 afsmc_final.validation.tracking = tracking_check;
 afsmc_final.validation.sliding = sliding_check;
 afsmc_final.validation.current_limits = current_limit_check;
+afsmc_final.validation.raw_current_limits = raw_current_check;
 afsmc_final.validation.radicand = radicand_check;
 afsmc_final.validation.parameter_bounds = parameter_bound_check;
 
