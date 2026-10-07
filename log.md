@@ -2699,3 +2699,167 @@ The LQI runner initially assumed identical diagnostic time grids. Saved data sho
 Original controller models and frozen gain files remain unchanged. Temporary experimental models are removed after execution; raw traces and input/report MAT files remain local. Repeated runs allocate new run_NNN folders. The zero-noise sensor/estimator settings are still candidates, not final noise-test tuning.
 
 Next single step: implement a common zero-noise sensitivity runner for tau = 5, 10 and 20 ms at a 1 ms sensor period, and sensor periods of 0.5 and 1 ms at the common 10 ms tau. PID participates in sensor-period checks only. Preserve all outcomes, including failures, and do not retune frozen controller gains. After this check, assess solver refinement with fixed sensor settings before starting the 30-seed noise campaign.
+
+
+## Measurement-path follow-up and AFSMC review: recorded 7 October 2026
+
+This entry updates the preceding next-step note using retained results and the
+subsequent checks. The date is the documentation date, not a claim that every
+simulation was executed on that date. Earlier progress tables are historical;
+the status below supersedes their pending measurement-sensitivity items.
+
+### Completed measurement experiments
+
+The user executed run_measurement_path_sensitivity(true). All 14 measured cases
+passed their common gates and diagnostic checks: four reference cases, three
+tau_half cases, three tau_double cases and four sensor_half cases. PID participates
+in sensor-period comparisons only; its EstimatorTau_s is NaN because the external
+velocity estimator is not used. Results are retained under
+Results/Measurement/path_sensitivity_v1/run_001.
+
+The user then executed run_measurement_solver_sensitivity(true), with the sensor
+period and estimator settings fixed. Common acceptance and numerical agreement
+are separate decisions. The three refinement comparisons passed for PID and LQI,
+but only one passed for SMC and none passed for AFSMC. Further diagnosis of SMC
+and AFSMC also failed all three refinement comparisons for each controller.
+These numerical-agreement failures remain open; later memory fixes and current
+gate changes do not retrospectively convert them into passes. Saved results are
+under Results/Measurement/solver_sensitivity_v1/run_001 and
+Results/Measurement/solver_diagnosis_v1/run_001.
+
+The feedback audit confirmed the logged sliding-variable identity and found
+velocity-estimation errors large relative to the narrow sliding boundary layer.
+The user completed run_velocity_feedback_isolation in four resumable measured
+steps, using sampled position in both modes and changing only whether the
+controller receives estimated or true velocity. Both modes passed their declared
+gates for both controllers. Retained last-0.2-second error metrics are:
+
+| Controller | Estimated-velocity tail RMS (mm) | True-velocity tail RMS (mm) | Estimated-velocity tail peak (mm) | True-velocity tail peak (mm) |
+|---|---:|---:|---:|---:|
+| SMC | 0.01759971 | 4.8654e-13 | 0.02990603 | 1.2993e-12 |
+| AFSMC | 0.00852321 | 0.000217092 | 0.01694900 | 0.000217636 |
+
+The approximately 39-fold reduction in AFSMC tail RMS supports the importance of
+velocity feedback in these cases. True velocity is an ideal diagnostic input,
+not a realizable replacement for a position-only sensor or a noise-robustness
+certificate. Results are under Results/Measurement/velocity_isolation_v1/run_001.
+
+### Continuous-output estimator candidate
+
+Implemented and unit-tested a two-state continuous-output velocity estimator:
+position_state_dot = velocity_hat + 2*omega*(measured_position-position_state),
+velocity_hat_dot = omega^2*(measured_position-position_state). The controller
+position input remains the sampled position. The helper's 10 isolated MATLAB
+unit tests passed. Candidate checks use temporary SMC models and frozen gains.
+
+The user executed the SMC candidate at omega = 200 and 400 rad/s. Both passed
+their common gates and wiring checks, but neither improved the retained tail RMS
+over the original first-order estimator:
+
+| Estimator | Tail RMS error (mm) | Tail peak absolute error (mm) |
+|---|---:|---:|
+| First order | 0.01759971 | 0.02990603 |
+| Continuous output, omega = 200 | 0.07093455 | 0.09975223 |
+| Continuous output, omega = 400 | 0.02039384 | 0.03041913 |
+
+The 400 rad/s candidate improves on 200 rad/s but is not accepted as an
+improvement over the original. No corresponding AFSMC candidate experiment has
+been completed. Results are under Results/Measurement/smc_continuous_estimator_v1,
+with omega_400/run_001 separated from the original run_001. A wiring pass is not
+an improvement certificate; the final-error mean can conceal oscillatory error.
+
+### Timestamp-matching memory correction
+
+An earlier diagnosis implementation created an all-pairs timestamp-distance
+matrix. At 32,394 points, a single square double array requires about 7.82 GiB,
+excluding temporary arrays. This contributed to a severe memory-pressure event
+during the user's run. The diagnosis matcher was corrected first, and the later
+isolation and candidate runners use linear timestamp storage. Resource behavior
+must be considered independently of controller stability.
+
+The following older runners have now also been corrected, one source file per
+step:
+
+- run_measurement_solver_sensitivity.m
+- run_afsmc_measurement_sanity.m
+- run_smc_measurement_sanity.m
+- run_lqi_measurement_sanity.m
+- run_pid_measurement_sanity.m
+- run_measurement_path_sensitivity.m
+
+The corrected matcher uses the sorted reference grid to bracket each query,
+compares the preceding and following hits, and selects the nearer hit. Equal
+distances select the first hit, matching the former min behavior. Identical grids
+use direct indices. It requires finite, strictly increasing reference times and
+does not interpolate signal values for the solver-hit check. Storage grows
+linearly with the timestamp vectors instead of their pairwise product.
+
+For each corrected runner, five small equivalence cases and a 33,000-point
+timestamp check passed in MATLAB R2022a, and Code Analyzer reported no findings.
+Saved-trace rechecks passed all seven diagnostics for each of AFSMC, SMC and LQI,
+and all six for PID. The path-sensitivity checks were re-evaluated one saved trace
+at a time for all 14 cases, matching the saved check labels and pass values; those
+result files were not rewritten. The solver-sensitivity correction received
+matcher and static checks, without a fresh campaign or a complete saved-campaign
+recheck. Existing numerical-agreement failures remain unchanged.
+
+These corrections affect post-simulation diagnostic lookup, not controller
+equations, gains, solver settings or acceptance thresholds. They remove this
+specific large-array allocation; they do not bound total Simulink memory usage
+or the storage cost of arbitrarily large campaigns. No new plant simulations
+were executed for these corrections.
+
+### AFSMC design and acceptance review
+
+The review found the main nominal inverse, adaptation sign and normalized fuzzy
+basis consistent with the stated ideal-feedback derivation. After removing
+comments and whitespace, the controller script embedded in both AFSMC SLX models
+matched afsmc_controller_simulink.m. This checks code consistency, not every
+model connection or physical modeling assumption.
+
+The design remains conditional: the fuzzy approximation residual bound has not
+been certified against k_s = 1 m/s^2, the stated ultimate sliding-variable bound
+needs a complete argument, and the ideal-feedback proof does not directly cover
+sampled position and estimated velocity. The current-input plant also omits coil
+and current-loop dynamics. A matched-setting adaptation-on/off comparison is
+needed to isolate the benefit of adaptation; fixed SMC uses a robust gain of 2,
+while AFSMC uses 1. No universal AFSMC superiority is claimed.
+
+In design_afsmc.m, raw_current_check was previously calculated but omitted from
+overall_pass. It is now required for initial nominal acceptance and recorded as
+afsmc_final.validation.raw_current_limits. The final Simulink analysis already
+included this condition. Controller equations and gains were not changed.
+
+The updated validation section was evaluated offline against the saved initial
+ODE trace: it still passes, with raw current approximately 0.317961 to 0.377450 A.
+Two synthetic checks requested 1.1 A and -0.1 A while keeping the applied current
+clipped to the allowed range. The former gate would accept these checks; the
+corrected gate rejects them. Code Analyzer reported no findings. The design
+script was not rerun, and frozen gains or saved simulation traces were not
+overwritten. Existing MAT files do not acquire the new validation field until
+the design is intentionally regenerated.
+
+The raw-current condition is an initial-design feasibility condition supporting
+the unclipped control-law assumptions. Its failure alone is not proof of
+instability. It is separate from solver refinement and does not impose a new
+blanket no-saturation condition on all robustness experiments.
+
+### Current scope and next step
+
+The user now requires a GUI as part of the final deliverable, superseding earlier
+optional-GUI wording. The GUI directory is currently empty. Before committing an
+App Designer implementation, the existing *.mlapp ignore rule must be revised
+for the intended GUI source. No ignore-rule change was made in this step.
+
+Measurement-noise Monte Carlo, combined-condition experiments and final reporting
+remain pending. The zero-noise estimator configuration has not been frozen for
+noise testing. The GUI-inclusive planning estimate is approximately 55% complete
+(50-60% range), with 90-150 focused hours remaining for a simulation-only delivery
+including GUI. This is a scope-weighted planning estimate, not a measured progress
+metric or a hardware-delivery commitment.
+
+Next single step: review and tighten AFSMC_DERIVATION.md so that proved relations,
+unverified assumptions and the scope of ideal-feedback claims are explicit.
+Do not certify a fuzzy residual bound or measured-feedback stability without
+supporting evidence. Then define a small matched-setting adaptation ablation
+before launching further estimator tuning or a noise campaign.
