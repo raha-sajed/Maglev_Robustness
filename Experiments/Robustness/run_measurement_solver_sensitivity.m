@@ -219,7 +219,7 @@ if time_pass
 end
 true_position = out.x_out;
 % Check solver output actually includes each scheduled sensor event.
-[distance,indices] = min(abs(true_position.Time(:)-time.'),[],1);
+[distance,indices] = match_times(true_position.Time(:),time);
 hits_pass = all(distance<=1e-10);
 value_pass = hits_pass && ...
     max(abs(values-reshape(true_position.Data(indices),[],1))) <= 1e-10;
@@ -240,7 +240,7 @@ q = out.q_out; v = out.v_hat_out; x = out.x_meas_out;
 % Discrete position logs contain sensor hits only; continuous estimator
 % logs contain additional solver hits. Reconstruct held position with a
 % previous-sample lookup, never linear interpolation across sensor jumps.
-[distance,q_indices] = min(abs(q.Time(:)-v.Time(:).'),[],1);
+[distance,q_indices] = match_times(q.Time(:),v.Time(:));
 estimator_grid_pass = all(distance<=1e-10);
 position_at_v = held_position(x.Time(:),x.Data(:),v.Time(:),settings);
 q_at_v = reshape(q.Data(q_indices),[],1);
@@ -257,6 +257,34 @@ Check = ["Sensor schedule";"Solver sensor hits";"Zero-noise samples"; ...
 Pass = [time_pass;hits_pass;value_pass;estimator_grid_pass; ...
     identity_pass;initial_pass;hold_pass];
 checks = table(Check,Pass);
+end
+
+function [distance,indices] = match_times(reference,query)
+% Find nearest solver hits using linear storage; ties select the first hit.
+reference = reference(:); query = query(:);
+assert(~isempty(reference) && all(isfinite(reference)) && ...
+    all(isfinite(query)) && all(diff(reference)>0), ...
+    'Timestamp matching requires finite, strictly increasing reference times.');
+if isequal(reference,query)
+    indices = (1:numel(reference)).';
+    distance = zeros(size(query));
+    return;
+end
+if numel(reference)==1
+    indices = ones(size(query));
+    distance = abs(reference-query);
+    return;
+end
+% Previous-hit indices bracket each query without an all-pairs distance array.
+bounded_query = min(max(query,reference(1)),reference(end));
+left = interp1(reference,(1:numel(reference)).',bounded_query,'previous');
+right = min(left+1,numel(reference));
+left_distance = abs(reference(left)-query);
+right_distance = abs(reference(right)-query);
+indices = left;
+use_right = right_distance<left_distance;
+indices(use_right) = right(use_right);
+distance = abs(reference(indices)-query);
 end
 
 function held = held_position(time,values,query,settings)
