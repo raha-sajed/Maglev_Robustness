@@ -1,7 +1,7 @@
 # Continuous-output velocity estimator candidate
 
 Date: 6 October 2026
-Status: proposed design; not implemented or accepted for a noise campaign.
+Status: implemented candidate; reviewed on SMC, not accepted for a noise campaign.
 Scope: replace the velocity estimator only, preserving frozen controllers.
 
 ## Evidence and objective
@@ -112,6 +112,55 @@ preserve the original controllers and be reported as a new comparison branch.
 
 ## Next single step
 
-Implement a pure derivative/initialization helper for these equations, with
-explicit states and omega. No controller integration or new plant simulation is
-part of the present design step.
+Review saved velocity-estimation errors before proposing any new simulation or
+bandwidth setting. See the decision below; the helper and SMC integration have
+already been implemented.
+
+## Measurement configuration decision - 2026-10-08
+
+This review uses retained results, not new simulations. The AFSMC adaptation
+ablation used true-state feedback; its success does not resolve measured-feedback
+compatibility or establish acceptance of either estimator.
+
+| SMC estimator | Tail RMS tracking error (mm) | Tail peak absolute error (mm) |
+| --- | ---: | ---: |
+| First order, tau = 0.01 s | 0.01759971 | 0.02990603 |
+| Continuous output, omega = 200 rad/s | 0.07093455 | 0.09975223 |
+| Continuous output, omega = 400 rad/s | 0.02039384 | 0.03041913 |
+
+Evidence: Results/Measurement/smc_continuous_estimator_v1/omega_400/run_001/
+estimator_comparison.csv. The 400 rad/s setting improves on 200 rad/s but does
+not improve either listed tracking metric over the first-order reference.
+Passing wiring and common gates is not an improvement certificate. Neither
+continuous-output setting is selected for deployment across controllers; AFSMC
+and LQI have not been evaluated with this candidate.
+
+The saved velocity-isolation summary reports SMC tail RMS changing from
+0.01759971 mm to 4.86538e-13 mm when true velocity replaces estimated velocity,
+while retaining sampled position. AFSMC changes from 0.00852321 mm to
+0.000217092 mm. This implicates the velocity-feedback path in these particular
+cases; true velocity is an oracle diagnostic, not an implementable sensor choice.
+Evidence: Results/Measurement/velocity_isolation_v1/run_001/summary.csv.
+
+The first-order measurement solver comparison passed 3/3 refinements for PID
+and LQI, 1/3 for SMC and 0/3 for AFSMC. Consequently the first-order setting is
+retained as a reproducible reference, not frozen as an accepted noise-campaign
+configuration. Evidence: Results/Measurement/solver_sensitivity_v1/run_001/
+summary.csv. Existing thresholds remain unchanged; this decision does not
+reclassify failed comparisons or claim controller instability.
+
+Decision: do not launch the 360-case noise campaign, replace the shared
+estimator, or redesign AFSMC on the basis of these results alone. Keep the
+current first-order reference (T_s = 0.001 s, tau = 0.01 s), the two candidate
+records and the ideal-feedback baselines separately identifiable.
+
+Next single step: inspect retained first-order and continuous-output SMC traces
+one at a time. Check available diagnostic logs and initialization, then compare
+v_hat against true velocity on an explicitly declared common evaluation grid.
+Report signed bias, RMS and peak estimation error over the full run and final
+0.2 s, alongside sliding-variable mismatch and the retained tracking metrics.
+Use linear-size timestamp alignment; do not allocate all-pairs time matrices or
+smooth away sensor jumps. Distinguish logged-grid diagnostics from continuous
+time guarantees. If needed logs are absent, report that limitation before
+proposing one bounded diagnostic case. This audit must precede any further
+bandwidth search; it is not itself a proof of causality or stability.
