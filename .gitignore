@@ -23,3 +23,6 @@ SimulationCache/
 # Incomplete disturbance attempts and recovery checkpoints are local artifacts.
 /Results/Disturbance/archive/
 /Results/Disturbance/**/diagnostics/*.csv
+
+# Archived robustness attempts are retained locally for diagnostics.
+/Results/Robustness/archive/
