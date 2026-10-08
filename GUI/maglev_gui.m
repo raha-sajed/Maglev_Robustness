@@ -1,0 +1,542 @@
+function app = maglev_gui(action)
+%MAGLEV_GUI Defense viewer and one-case nominal simulation interface.
+% app = maglev_gui() opens the app. Saved-result browsing never runs Simulink.
+% maglev_gui('check') validates data adapters without creating a window.
+% app = maglev_gui('preview') creates a hidden window for screenshot checks.
+% MATLAB R2022a. All controller parameters remain frozen.
+if nargin<1, action='open'; end
+action=validatestring(action,{'open','preview','check'});
+root=fileparts(fileparts(mfilename('fullpath')));
+registry=discover_results(root);
+if strcmp(action,'check')
+    app=check_adapters(root,registry); return;
+end
+state=struct('busy',false,'records',table(),'folder','','file','', ...
+    'registry',registry,'selected',1,'plotted',false);
+colors=[0.12 0.38 0.75;0.08 0.58 0.47;0.87 0.43 0.12;0.53 0.32 0.72];
+fig=uifigure('Name','MagLev | Controller Evaluation','Position',[70 60 1280 810], ...
+    'Color',[0.96 0.97 0.99],'Visible','off','CloseRequestFcn',@close_app);
+g=uigridlayout(fig,[4 2]); g.RowHeight={62,'1x',225,38};
+g.ColumnWidth={285,'1x'}; g.Padding=[18 14 18 12];g.RowSpacing=12;g.ColumnSpacing=16;
+header=uipanel(g,'BorderType','none','BackgroundColor',[0.08 0.14 0.25]);
+header.Layout.Row=1;header.Layout.Column=[1 2];
+hg=uigridlayout(header,[1 2]);hg.ColumnWidth={'1x',260};hg.Padding=[18 8 18 8];
+uilabel(hg,'Text','MAGLEV  /  Controller Evaluation','FontSize',23, ...
+    'FontWeight','bold','FontColor',[1 1 1]);
+uilabel(hg,'Text','Defense workspace  |  v1','HorizontalAlignment','right', ...
+    'FontColor',[0.75 0.82 0.92],'FontSize',13);
+side=uipanel(g,'Title','Experiment controls','FontWeight','bold', ...
+    'BackgroundColor',[1 1 1]);side.Layout.Row=[2 3];side.Layout.Column=1;
+sg=uigridlayout(side,[16 1]);sg.Padding=[14 12 14 12];
+sg.RowSpacing=5;
+sg.RowHeight={22,32,22,32,22,32,22,32,34,34,22,32,34,34,'1x',60};
+uilabel(sg,'Text','Mode','FontWeight','bold');
+mode=uidropdown(sg,'Items',{'Saved results','Single nominal run'},'ValueChangedFcn',@mode_changed);
+uilabel(sg,'Text','Saved experiment','FontWeight','bold');
+dataset=uidropdown(sg,'Items',{'No results'},'ValueChangedFcn',@dataset_changed);
+uilabel(sg,'Text','Controller','FontWeight','bold');
+controller=uidropdown(sg,'Items',{'All','PID','LQI','SMC','AFSMC'},'ValueChangedFcn',@filter_changed);
+uilabel(sg,'Text','Scenario / setting','FontWeight','bold');
+scenario=uidropdown(sg,'Items',{'No cases'},'ValueChangedFcn',@filter_changed);
+refresh=uibutton(sg,'Text','Refresh saved experiments','ButtonPushedFcn',@refresh_results);
+loadtrace=uibutton(sg,'Text','Open selected trace','ButtonPushedFcn',@open_trace);
+uilabel(sg,'Text','New run controller','FontWeight','bold');
+runcontroller=uidropdown(sg,'Items',{'PID','LQI','SMC','AFSMC'},'Enable','off');
+runbutton=uibutton(sg,'Text','Run one nominal case','Enable','off', ...
+    'BackgroundColor',[0.12 0.38 0.75],'FontColor',[1 1 1], ...
+    'ButtonPushedFcn',@run_case);
+exportbutton=uibutton(sg,'Text','Save dashboard image','ButtonPushedFcn',@export_view);
+uilabel(sg,'Text',{'Run mode: ideal-state feedback';'9 mm initial gap -> 8 mm reference'; ...
+    '0-2 s | frozen controller parameters'},'WordWrap','on','FontColor',[0.3 0.35 0.42]);
+uilabel(sg,'Text',{'Measurement results are diagnostic.'; ...
+    'Passing common gates does not certify';'numerical convergence or noise robustness.'}, ...
+    'WordWrap','on','FontSize',11,'FontColor',[0.48 0.32 0.12]);
+plotpanel=uipanel(g,'BorderType','none','BackgroundColor',[1 1 1]);
+plotpanel.Layout.Row=2;plotpanel.Layout.Column=2;
+pg=uigridlayout(plotpanel,[3 2]);pg.RowHeight={56,'1x','1x'};pg.ColumnWidth={'1x','1x'};
+info=uilabel(pg,'Text','Select a saved experiment.','WordWrap','on','FontSize',12);
+info.Layout.Row=1;info.Layout.Column=[1 2];
+position=uiaxes(pg);position.Layout.Row=2;position.Layout.Column=1;
+erroraxes=uiaxes(pg);erroraxes.Layout.Row=2;erroraxes.Layout.Column=2;
+current=uiaxes(pg);current.Layout.Row=3;current.Layout.Column=1;
+velocity=uiaxes(pg);velocity.Layout.Row=3;velocity.Layout.Column=2;
+axeslist=[position,erroraxes,current,velocity];
+for axisindex=1:numel(axeslist)
+    grid(axeslist(axisindex),'on');axeslist(axisindex).FontSize=11;
+    xlabel(axeslist(axisindex),'Time (s)');
+end
+reset_axes();
+tablepanel=uipanel(g,'Title','Recorded metrics | select a row to inspect its trace', ...
+    'BackgroundColor',[1 1 1]);tablepanel.Layout.Row=3;tablepanel.Layout.Column=2;
+tg=uigridlayout(tablepanel,[1 1]);tg.Padding=[6 6 6 6];
+metrics=uitable(tg,'Data',table(),'ColumnEditable',false, ...
+    'CellSelectionCallback',@row_selected);
+if isprop(metrics,'ColumnSortable'),metrics.ColumnSortable=false;end
+status=uilabel(g,'Text','Ready | saved results only','FontColor',[0.28 0.34 0.42]);
+status.Layout.Row=4;status.Layout.Column=[1 2];
+app=struct('Figure',fig,'LoadDataset',@load_dataset,'ExportImage',@export_image, ...
+    'Refresh',@refresh_results,'Root',root);
+refresh_results();
+if strcmp(action,'open'),fig.Visible='on';end
+
+    function reset_axes()
+        titles={'Position','True tracking error','Applied current','Velocity'};
+        units={'Gap (mm)','Error (mm)','Current (A)','Velocity (mm/s)'};
+        for n=1:4
+            cla(axeslist(n));title(axeslist(n),titles{n});ylabel(axeslist(n),units{n});
+            grid(axeslist(n),'on');xlabel(axeslist(n),'Time (s)');
+        end
+        state.plotted=false;
+    end
+    function close_app(~,~)
+        if state.busy
+            status.Text='A case is running. Close after it finishes or use MATLAB Stop.';
+            return;
+        end
+        delete(fig);
+    end
+    function mode_changed(~,~)
+        live=strcmp(mode.Value,'Single nominal run');
+        runcontroller.Enable=onoff(live);runbutton.Enable=onoff(live);
+        if live
+            status.Text='One ideal-feedback nominal case; no gain tuning or batch execution.';
+        else
+            status.Text='Saved-results mode | browsing does not run a simulation.';
+        end
+    end
+    function refresh_results(varargin)
+        if state.busy,return;end
+        state.registry=discover_results(root);
+        if isempty(state.registry)
+            dataset.Items={'No results'};dataset.ItemsData=1;dataset.Value=1;
+            state.records=table();metrics.Data=table();return;
+        end
+        dataset.Items={state.registry.label};dataset.ItemsData=1:numel(state.registry);
+        preferred=find(contains(string({state.registry.label}), ...
+            'Disturbance/nominal_force_v1/run_001'),1);
+        if isempty(preferred),preferred=1;end
+        dataset.Value=preferred;dataset_changed();
+    end
+    function load_dataset(file)
+        assert(~state.busy,'Wait for the active case.');
+        data=read_records(file);
+        state.records=data;state.file=file;state.folder=fileparts(file);
+        controller.Value='All';
+        values=unique(case_keys(data),'stable');
+        scenario.Items=cellstr(values);scenario.Value=char(values(1));
+        filter_changed();
+    end
+    function dataset_changed(varargin)
+        if isempty(state.registry) || state.busy,return;end
+        try
+            load_dataset(state.registry(dataset.Value).file);
+        catch exception
+            fail(exception);
+        end
+    end
+    function filter_changed(varargin)
+        if state.busy || isempty(state.records),return;end
+        keys=case_keys(state.records);keep=keys==string(scenario.Value);
+        if ~strcmp(controller.Value,'All')
+            keep=keep & upper(string(state.records.Controller))==string(controller.Value);
+        end
+        state.selected=find(keep);metrics.Data=display_records(state.records(keep,:));
+        metrics.ColumnName=metric_labels(metrics.Data.Properties.VariableNames);
+        plot_records();
+    end
+    function row_selected(~,event)
+        if state.busy || isempty(event.Indices),return;end
+        row=event.Indices(1,1);
+        if row>numel(state.selected),return;end
+        plot_records(state.selected(row));
+    end
+    function plot_records(indices)
+        if nargin<1,indices=state.selected;end
+        reset_axes();loaded=0;missing=0;notes=strings(0,1);
+        for n=reshape(indices,1,[])
+            row=state.records(n,:);
+            file=find_trace(state.folder,row,state.file);
+            if isempty(file),missing=missing+1;continue;end
+            try
+                trace=read_trace(file);
+                ctrl=char(string(row.Controller));cidx=find(strcmp(ctrl,{'PID','LQI','SMC','AFSMC'}),1);
+                if isempty(cidx),cidx=1;end
+                label=ctrl;
+                if numel(indices)==1,label=[ctrl,' | ',char(case_keys(row))];end
+                add_curve(position,trace.x.t,1000*trace.x.y,label,colors(cidx,:));
+                add_curve(erroraxes,trace.x.t,1000*(trace.x.y-trace.reference),label,colors(cidx,:));
+                add_curve(current,trace.i.t,trace.i.y,label,colors(cidx,:));
+                add_curve(velocity,trace.v.t,1000*trace.v.y,label,colors(cidx,:));
+                loaded=loaded+1;notes(end+1)=string(trace.feedback); %#ok<AGROW>
+                clear trace;
+            catch exception
+                missing=missing+1;notes(end+1)="Trace unavailable: "+string(exception.message); %#ok<AGROW>
+            end
+        end
+        if loaded>0
+            reference=recorded_reference(state.folder);
+            yline(position,reference*1000,'--','Reference','HandleVisibility','off');
+            yline(position,6,':','Lower limit','HandleVisibility','off');
+            yline(position,10,':','Upper limit','HandleVisibility','off');
+            yline(current,0,':','HandleVisibility','off');yline(current,1,':','HandleVisibility','off');
+            for ax=axeslist,legend(ax,'show','Location','best','Interpreter','none');end
+        end
+        state.plotted=loaded>0;
+        relative=relative_path(state.file,root);
+        info.Text=sprintf('%s\nFeedback: %s | Original recorded metrics; plots may be reduced for display.', ...
+            relative,strjoin(cellstr(unique(notes,'stable')),'; '));
+        status.Text=sprintf('Saved results | %d trace(s) displayed | %d unavailable | %s', ...
+            loaded,missing,char(scenario.Value));
+    end
+    function open_trace(~,~)
+        if state.busy,return;end
+        [name,folder]=uigetfile('*.mat','Open one saved simulation trace',fullfile(root,'Results'));
+        if isequal(name,0),return;end
+        try
+            trace=read_trace(fullfile(folder,name));reset_axes();
+            add_curve(position,trace.x.t,trace.x.y*1000,'Saved trace',colors(1,:));
+            add_curve(erroraxes,trace.x.t,(trace.x.y-trace.reference)*1000,'Saved trace',colors(1,:));
+            add_curve(current,trace.i.t,trace.i.y,'Saved trace',colors(1,:));
+            add_curve(velocity,trace.v.t,trace.v.y*1000,'Saved trace',colors(1,:));
+            yline(position,trace.reference*1000,'--','Reference','HandleVisibility','off');
+            metrics.Data=table();state.plotted=true;
+            info.Text=sprintf('%s\nFeedback: %s | Metrics not inferred from a standalone trace.',name,trace.feedback);
+            status.Text='Standalone saved trace | no simulation executed';
+        catch exception
+            fail(exception);
+        end
+    end
+    function run_case(~,~)
+        if state.busy || ~strcmp(mode.Value,'Single nominal run'),return;end
+        state.busy=true;set_controls('off');
+        done=onCleanup(@() finish_run(fig));
+        status.Text='Preparing one nominal case... Runtime limit excludes model loading/compilation.';
+        drawnow;
+        try
+            output=simulate_nominal(root,runcontroller.Value,@update_status);
+            state.registry=discover_results(root);
+            dataset.Items={state.registry.label};dataset.ItemsData=1:numel(state.registry);
+            index=find(strcmp({state.registry.file},fullfile(output,'measurement_metrics.csv')),1);
+            dataset.Value=index;
+            state.busy=false;load_dataset(fullfile(output,'measurement_metrics.csv'));
+            status.Text=['Run saved: ',relative_path(output,root)];
+        catch exception
+            fail(exception);
+        end
+        clear done;
+    end
+    function update_status(text)
+        status.Text=text;drawnow limitrate;
+    end
+    function finish_run(window)
+        if ~isvalid(window),return;end
+        state.busy=false;set_controls('on');
+        live=strcmp(mode.Value,'Single nominal run');
+        runcontroller.Enable=onoff(live);runbutton.Enable=onoff(live);
+    end
+    function set_controls(value)
+        components={mode,dataset,controller,scenario,refresh,loadtrace,exportbutton,runcontroller,runbutton};
+        for n=1:numel(components),components{n}.Enable=value;end
+    end
+    function export_view(~,~)
+        [name,folder]=uiputfile('*.png','Save dashboard image','maglev_dashboard.png');
+        if isequal(name,0),return;end
+        try
+            export_image(fullfile(folder,name));
+        catch exception
+            fail(exception);
+        end
+    end
+    function export_image(file)
+        drawnow;exportapp(fig,file);
+    end
+    function fail(exception)
+        status.Text=['Error: ',exception.message];
+        if strcmp(action,'open'),uialert(fig,exception.message,'Operation unavailable');end
+    end
+end
+
+function value=onoff(condition)
+if condition,value='on';else,value='off';end
+end
+
+function registry=discover_results(root)
+% Catalog tables only; never scan/load MAT payloads or archived attempts.
+registry=struct('file',{},'label',{});
+allowed={'all_results.csv','measurement_metrics.csv','ideal_metrics.csv'};
+files=dir(fullfile(root,'Results','**','*.csv'));
+extra=fullfile(root,'Experiments','Robustness','parameter_uncertainty_all_results.csv');
+for k=1:numel(files)
+    if ~ismember(files(k).name,allowed),continue;end
+    file=fullfile(files(k).folder,files(k).name);relative=relative_path(file,root);
+    if contains(['/',relative,'/'],'/archive/'),continue;end
+    registry(end+1)=struct('file',file,'label',relative); %#ok<AGROW>
+end
+if isfile(extra)
+    registry(end+1)=struct('file',extra,'label','Parameter uncertainty / retained campaign');
+end
+if ~isempty(registry)
+    [~,order]=sort(string({registry.label}));registry=registry(order);
+end
+end
+
+function records=read_records(file)
+records=readtable(file,'TextType','string');
+assert(~isempty(records) && ismember('Controller',records.Properties.VariableNames), ...
+    'This table has no recorded controller cases.');
+records.Controller=upper(string(records.Controller));
+end
+
+function keys=case_keys(records)
+% Explicit adapters preserve setting/scenario distinctions across campaigns.
+names=records.Properties.VariableNames;keys=repmat("nominal",height(records),1);
+if ismember('ScenarioID',names),keys=string(records.ScenarioID);end
+for field={'SettingID','SolverSetting','FeedbackMode','AdaptationMode','InputMode'}
+    name=field{1};
+    if ismember(name,names),keys=keys+" | "+string(records.(name));end
+end
+end
+
+function display=display_records(records)
+fields={'Controller','ScenarioID','SettingID','SolverSetting','FeedbackMode', ...
+    'AdaptationMode','Status','CommonGatePass','DiagnosticPass', ...
+    'RMSE_mm','SteadyError_mm','TailRMSE_mm','TailPeakAbsError_mm', ...
+    'MaxCurrent_A','MinCurrent_A','RawCurrentFeasible','FailureReason'};
+keep=fields(ismember(fields,records.Properties.VariableNames));display=records(:,keep);
+end
+
+function file=find_trace(folder,row,tablefile)
+file='';candidates={};names=row.Properties.VariableNames;
+controller=char(lower(string(row.Controller)));
+if ismember('CaseID',names)
+    id=char(string(row.CaseID));candidates={[id,'_trace.mat'],[id,'.mat']};
+end
+for field={'SolverSetting','SettingID','FeedbackMode'}
+    name=field{1};
+    if ismember(name,names)
+        id=[controller,'_',char(string(row.(name)))];
+        candidates=[candidates,{[id,'.mat'],[id,'_trace.mat']}]; %#ok<AGROW>
+    end
+end
+if ismember('ScenarioID',names)
+    id=[upper(controller),'_',char(string(row.ScenarioID))];
+    candidates=[candidates,{fullfile('traces',[id,'.mat']),[id,'.mat']}];
+end
+[~,name]=fileparts(tablefile);
+if strcmp(name,'ideal_metrics'),candidates=[candidates,{'ideal_trace.mat'}];
+elseif strcmp(name,'measurement_metrics'),candidates=[candidates,{'measurement_trace.mat'}];end
+for k=1:numel(candidates)
+    candidate=fullfile(folder,candidates{k});
+    if isfile(candidate),file=candidate;return;end
+end
+end
+
+function trace=read_trace(file)
+% Load one recognized SimulationOutput only; avoid loading campaigns/inputs.
+meta=whos('-file',file);names={meta.name};variable='';
+for candidate={'out','measured_out','ideal_out','sim_out','simulation_output'}
+    if ismember(candidate{1},names),variable=candidate{1};break;end
+end
+assert(~isempty(variable),'No recognized simulation trace variable in this MAT file.');
+info=dir(file);assert(info.bytes<=128*1024^2,'MAT file exceeds the viewer size limit.');
+item=meta(strcmp(names,variable));
+assert(item.bytes<=128*1024^2,'Trace exceeds the 128 MiB viewer payload limit.');
+loaded=load(file,variable);out=loaded.(variable);
+trace=struct('x',read_signal(out,'x_out'),'v',read_signal(out,'v_out'), ...
+    'i',read_signal(out,'i_out'),'reference',0.008,'feedback','Ideal-state feedback');
+inputfile=fullfile(fileparts(file),'inputs.mat');
+if isfile(inputfile)
+    inputmeta=whos('-file',inputfile);inputnames={inputmeta.name};
+    if ismember('cfg',inputnames)
+        data=load(inputfile,'cfg');trace.reference=data.cfg.test.x_reference;
+    elseif ismember('metadata',inputnames)
+        data=load(inputfile,'metadata');trace.reference=data.metadata.cfg.test.x_reference;
+    elseif ismember('inputs',inputnames)
+        data=load(inputfile,'inputs');trace.reference=data.inputs.cfg.test.x_reference;
+    end
+end
+assert(isscalar(trace.reference) && isfinite(trace.reference),'Invalid recorded reference.');
+if isa(out,'Simulink.SimulationOutput')
+    variables=out.who;
+elseif isstruct(out)
+    variables=fieldnames(out);
+else
+    error('Unsupported saved trace container.');
+end
+if ismember('x_meas_out',variables)
+    trace.feedback='Sampled measurement diagnostic; convergence/noise robustness not certified';
+end
+end
+
+function signal=read_signal(out,name)
+if isa(out,'Simulink.SimulationOutput'),value=out.get(name);else,value=out.(name);end
+assert(isa(value,'timeseries'),'Expected timeseries log: %s',name);
+t=value.Time(:);y=value.Data(:);
+assert(numel(t)==numel(y) && numel(t)>=2 && all(isfinite([t;y])) && all(diff(t)>0), ...
+    'Invalid scalar trace: %s',name);
+% Display reduction only; recorded metrics are never recalculated from this.
+if numel(t)>6000
+    indices=unique(round(linspace(1,numel(t),6000)));t=t(indices);y=y(indices);
+end
+signal=struct('t',t,'y',y);
+end
+
+function add_curve(ax,t,y,label,color)
+hold(ax,'on');plot(ax,t,y,'LineWidth',1.3,'DisplayName',label,'Color',color);
+end
+
+function relative=relative_path(file,root)
+relative=strrep(file,[root,filesep],'');relative=strrep(relative,filesep,'/');
+end
+
+function output=simulate_nominal(root,controller,status)
+% A single ideal-feedback run in an unsaved temporary copy of the source SLX.
+folder=fullfile(root,'Experiments','Robustness');oldpath=path;
+path_cleanup=onCleanup(@() path(oldpath));addpath(folder);
+cfg=common_experiment_config();scenarios=readtable(fullfile(folder, ...
+    'parameter_uncertainty_scenarios.csv'),'TextType','string');
+scenario=scenarios(string(scenarios.ScenarioID)=="P000_NOMINAL",:);
+assert(height(scenario)==1,'Expected one nominal scenario.');
+model='maglev_gui_nominal';assert(~bdIsLoaded(model),'Close the previous temporary GUI model.');
+source=char(cfg.models(cfg.controllers==string(controller)));was_loaded=bdIsLoaded(source);
+if was_loaded,assert(strcmp(get_param(source,'Dirty'),'off'),'Save unsaved source-model changes first.');end
+source_cleanup=onCleanup(@() close_source(source,was_loaded));
+parent=fullfile(root,'Results','GUI','nominal_v1');index=1;
+while isfolder(fullfile(parent,sprintf('run_%03d',index))),index=index+1;end
+output=fullfile(parent,sprintf('run_%03d',index));mkdir(output);
+resource=struct('max_run_time_s',60,'max_log_points',100000,'stop_on_position_exit',true);
+metadata=struct('schema','maglev-gui-nominal-v1','controller',controller, ...
+    'feedback_mode','ideal_state','matlab_version',version,'cfg',cfg,'resource',resource, ...
+    'controller_sha256',hash_file(resolve_parameter(root,controller)), ...
+    'model_sha256',hash_file(fullfile(folder,[source,'.slx'])), ...
+    'gui_sha256',hash_file(mfilename('fullpath')));
+save(fullfile(output,'inputs.mat'),'metadata','scenario');
+try
+    [original,~]=make_controller_sim_input(controller,scenario,root,folder,cfg);
+    scratch=tempname;mkdir(scratch);
+    cleanup=onCleanup(@() remove_model(model,scratch));
+    copyfile(fullfile(folder,[source,'.slx']),fullfile(scratch,[model,'.slx']));
+    load_system(fullfile(scratch,[model,'.slx']));install_guard(model,cfg);
+    input=Simulink.SimulationInput(model);
+    for k=1:numel(original.Variables)
+        variable=original.Variables(k);input=input.setVariable(variable.Name,variable.Value);
+    end
+    input=input.setModelParameter('SolverType',cfg.solver.type,'Solver',cfg.solver.name, ...
+        'StartTime',num2str(cfg.test.start_time),'StopTime',num2str(cfg.test.stop_time), ...
+        'MaxStep',cfg.solver.max_step,'RelTol',cfg.solver.rel_tol,'AbsTol',cfg.solver.abs_tol, ...
+        'ReturnWorkspaceOutputs','on','SimulationMode','normal','TimeOut',resource.max_run_time_s, ...
+        'SaveTime','off','SaveState','off','SaveOutput','off','SignalLogging','off');
+    logs=find_system(model,'SearchDepth',1,'BlockType','ToWorkspace');
+    for k=1:numel(logs),set_param(logs{k},'MaxDataPoints','100000','Decimation','1');end
+    status(['Running ',controller,' | one nominal case | simulator timeout: 60 s']);
+    start=tic;out=sim(input);runtime=toc(start);
+    save(fullfile(output,'measurement_trace.mat'),'out','metadata','-v7.3');
+    row=calculate_common_metrics(out,controller,scenario,cfg);
+    row.Status="incomplete";if row.RunCompletionPass,row.Status="completed";end
+    row.Runtime_s=runtime;row.FeedbackMode="ideal_state";
+    metrics=struct2table(row);writetable(metrics,fullfile(output,'measurement_metrics.csv'));
+    if ismember('i_cmd_out',out.who)
+        raw=out.i_cmd_out.Data(:);
+        metrics.RawCurrentFeasible=all(isfinite(raw)) && ...
+            min(raw)>=cfg.test.current_min-1e-10 && max(raw)<=cfg.test.current_max+1e-10;
+        writetable(metrics,fullfile(output,'measurement_metrics.csv'));
+    end
+    nominal_match=compare_nominal_baselines(metrics);
+    writetable(nominal_match,fullfile(output,'ideal_nominal_match.csv'));
+    clear out cleanup;
+catch exception
+    save(fullfile(output,'failure.mat'),'exception','metadata');rethrow(exception);
+end
+end
+
+function file=resolve_parameter(root,controller)
+folders=struct('PID','PID','LQI','LQI','SMC','SMC','AFSMC','Adaptive_Fuzzy_SMC');
+file=fullfile(root,'Controllers',folders.(controller),[lower(controller),'_final.mat']);
+end
+
+function result=hash_file(file)
+if ~isfile(file) && isfile([file,'.m']),file=[file,'.m'];end
+fid=fopen(file,'rb');assert(fid~=-1,'Missing provenance file: %s',file);
+cleanup=onCleanup(@() fclose(fid));bytes=fread(fid,inf,'*uint8');
+digest=java.security.MessageDigest.getInstance('SHA-256');digest.update(bytes);
+result=lower(reshape(dec2hex(typecast(digest.digest(),'uint8'),2).',1,[]));
+end
+
+function install_guard(model,cfg)
+limits=[cfg.limits.position_min,cfg.limits.position_max];ops={'<','>'};
+for k=1:2
+    prefix=sprintf('GUI_Gap%d',k);
+    add_block('simulink/Sources/Constant',[model,'/',prefix],'Value',num2str(limits(k),17));
+    add_block('simulink/Logic and Bit Operations/Relational Operator', ...
+        [model,'/',prefix,'Exit'],'Operator',ops{k});
+    add_line(model,'Demux/1',[prefix,'Exit/1'],'autorouting','on');
+    add_line(model,[prefix,'/1'],[prefix,'Exit/2'],'autorouting','on');
+end
+add_block('simulink/Logic and Bit Operations/Logical Operator', ...
+    [model,'/GUI_EnvelopeExit'],'Operator','OR','Inputs','2');
+add_block('simulink/Sinks/Stop Simulation',[model,'/GUI_Stop']);
+add_line(model,'GUI_Gap1Exit/1','GUI_EnvelopeExit/1','autorouting','on');
+add_line(model,'GUI_Gap2Exit/1','GUI_EnvelopeExit/2','autorouting','on');
+add_line(model,'GUI_EnvelopeExit/1','GUI_Stop/1','autorouting','on');
+end
+
+function close_source(source,was_loaded)
+if ~was_loaded && bdIsLoaded(source),close_system(source,0);end
+end
+
+function remove_model(model,scratch)
+if bdIsLoaded(model),close_system(model,0);end
+if isfolder(scratch),rmdir(scratch,'s');end
+end
+
+function report=check_adapters(root,registry)
+% Read-only checks: saved datasets, trace routing, units and catalog exclusions.
+assert(~isempty(registry),'No saved experiments discovered.');
+for k=1:numel(registry)
+    assert(~contains(registry(k).label,'/archive/'));
+    data=read_records(registry(k).file);keys=case_keys(data);
+    assert(numel(keys)==height(data));display_records(data);
+end
+file=fullfile(root,'Results','Disturbance','nominal_force_v1','run_001','all_results.csv');
+data=read_records(file);
+for controller={'PID','LQI','SMC','AFSMC'}
+    row=data(find(data.Controller==string(controller{1}),1),:);
+    tracefile=find_trace(fileparts(file),row,file);assert(isfile(tracefile));
+    trace=read_trace(tracefile);assert(trace.reference==.008 && numel(trace.x.t)<=6000);
+    assert(trace.x.t(1)==0 && trace.x.t(end)==2);clear trace;
+end
+file=fullfile(root,'Results','Measurement','smc_estimated_state_v1','run_001','measurement_metrics.csv');
+data=read_records(file);trace=read_trace(find_trace(fileparts(file),data(1,:),file));
+assert(contains(trace.feedback,'diagnostic'));
+report=struct('pass',true,'dataset_count',numel(registry),'simulations_run',0);
+disp(report);
+end
+
+function value=recorded_reference(folder)
+value=.008;file=fullfile(folder,'inputs.mat');
+if ~isfile(file),return;end
+meta=whos('-file',file);names={meta.name};
+if ismember('cfg',names)
+    data=load(file,'cfg');value=data.cfg.test.x_reference;
+elseif ismember('metadata',names)
+    data=load(file,'metadata');value=data.metadata.cfg.test.x_reference;
+elseif ismember('inputs',names)
+    data=load(file,'inputs');value=data.inputs.cfg.test.x_reference;
+end
+end
+
+function labels=metric_labels(names)
+labels=names;
+map=struct('Controller','Controller','ScenarioID','Scenario', ...
+    'SettingID','Measurement setting','SolverSetting','Solver setting', ...
+    'FeedbackMode','Feedback mode','AdaptationMode','Adaptation', ...
+    'Status','Run status','CommonGatePass','Operating gates', ...
+    'DiagnosticPass','Diagnostics','RMSE_mm','Tracking RMS (mm)', ...
+    'SteadyError_mm','Final mean error (mm)','TailRMSE_mm','Tail RMS (mm)', ...
+    'TailPeakAbsError_mm','Tail peak error (mm)','MaxCurrent_A','Max current (A)', ...
+    'MinCurrent_A','Min current (A)','RawCurrentFeasible','Raw command feasible', ...
+    'FailureReason','Recorded failure');
+for k=1:numel(names)
+    if isfield(map,names{k}),labels{k}=map.(names{k});end
+end
+end
