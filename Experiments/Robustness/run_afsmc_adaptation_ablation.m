@@ -41,7 +41,8 @@ assert(isequal(scenarios.MassScale,[1;0.9;1.1]) && ...
     scenarios.PositionNoiseStd_m==0),'Scenario inputs differ from the design.');
 assert(all(abs(scenarios.MassActual_kg-cfg.nominal.m*scenarios.MassScale)<1e-14) && ...
     all(abs(scenarios.KActual-cfg.nominal.k*scenarios.KScale)<1e-14));
-resource=struct('max_new_cases',1,'max_run_time_s',60,'max_log_points',100000);
+resource=struct('max_new_cases',1,'max_run_time_s',60,'max_log_points',100000, ...
+    'stop_on_position_exit',true);
 CaseID=strings(6,1); ScenarioID=CaseID; AdaptationMode=CaseID;
 Gamma=zeros(6,1); MassScale=Gamma; KScale=Gamma;
 for k=1:3
@@ -237,6 +238,7 @@ end
 assert(~isempty(theta_block),'Missing adaptive-state integrator.');
 require_connection(model,'MATLAB Function1',5,get_param(theta_block,'Name'),1);
 require_connection(model,get_param(theta_block,'Name'),1,'MATLAB Function1',4);
+install_position_guard(model,cfg);
 input=Simulink.SimulationInput(model);
 for k=1:numel(original.Variables)
     variable=original.Variables(k);
@@ -260,6 +262,33 @@ for k=1:numel(logs)
     set_param(logs{k},'MaxDataPoints',num2str(resource.max_log_points),'Decimation','1');
 end
 out=sim(input);
+end
+
+function install_position_guard(model,cfg)
+% Monitor true gap in the temporary model; preserve all controller connections.
+% Stop after the first solver step outside the declared operating envelope.
+assert(cfg.limits.position_min>0 && ...
+    cfg.limits.position_min<cfg.test.x_initial && ...
+    cfg.test.x_initial<cfg.limits.position_max);
+names={'GapLowerLimit','GapUpperLimit'};
+operators={'<','>'};
+limits=[cfg.limits.position_min,cfg.limits.position_max];
+for k=1:2
+    constant=[model,'/',names{k}];
+    comparison=[model,'/',names{k},'Exceeded'];
+    add_block('simulink/Sources/Constant',constant, ...
+        'Value',num2str(limits(k),17));
+    add_block('simulink/Logic and Bit Operations/Relational Operator', ...
+        comparison,'Operator',operators{k});
+    add_line(model,'Demux/1',[names{k},'Exceeded/1'],'autorouting','on');
+    add_line(model,[names{k},'/1'],[names{k},'Exceeded/2'],'autorouting','on');
+end
+add_block('simulink/Logic and Bit Operations/Logical Operator', ...
+    [model,'/GapEnvelopeExit'],'Operator','OR','Inputs','2');
+add_block('simulink/Sinks/Stop Simulation',[model,'/StopOnGapExit']);
+add_line(model,'GapLowerLimitExceeded/1','GapEnvelopeExit/1','autorouting','on');
+add_line(model,'GapUpperLimitExceeded/1','GapEnvelopeExit/2','autorouting','on');
+add_line(model,'GapEnvelopeExit/1','StopOnGapExit/1','autorouting','on');
 end
 
 function require_connection(model,source,port,destination,input_port)
