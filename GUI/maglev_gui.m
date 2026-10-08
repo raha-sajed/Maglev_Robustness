@@ -14,6 +14,8 @@ end
 state=struct('busy',false,'records',table(),'folder','','file','', ...
     'registry',registry,'selected',1,'plotted',false);
 colors=[0.12 0.38 0.75;0.08 0.58 0.47;0.87 0.43 0.12;0.53 0.32 0.72];
+replay=struct('traces',{{}},'time',0,'origin',0,'clock',[], ...
+    'timer',[],'playing',false);
 fig=uifigure('Name','MagLev | Controller Evaluation','Position',[70 60 1280 810], ...
     'Color',[0.96 0.97 0.99],'Visible','off','CloseRequestFcn',@close_app);
 g=uigridlayout(fig,[4 2]); g.RowHeight={62,'1x',225,38};
@@ -21,6 +23,7 @@ g.ColumnWidth={285,'1x'}; g.Padding=[18 14 18 12];g.RowSpacing=12;g.ColumnSpacin
 header=uipanel(g,'BorderType','none','BackgroundColor',[0.08 0.14 0.25]);
 header.Layout.Row=1;header.Layout.Column=[1 2];
 hg=uigridlayout(header,[1 2]);hg.ColumnWidth={'1x',260};hg.Padding=[18 8 18 8];
+hg.BackgroundColor=header.BackgroundColor;
 uilabel(hg,'Text','MAGLEV  /  Controller Evaluation','FontSize',23, ...
     'FontWeight','bold','FontColor',[1 1 1]);
 uilabel(hg,'Text','Defense workspace  |  v1','HorizontalAlignment','right', ...
@@ -53,7 +56,11 @@ uilabel(sg,'Text',{'Measurement results are diagnostic.'; ...
     'WordWrap','on','FontSize',11,'FontColor',[0.48 0.32 0.12]);
 plotpanel=uipanel(g,'BorderType','none','BackgroundColor',[1 1 1]);
 plotpanel.Layout.Row=2;plotpanel.Layout.Column=2;
-pg=uigridlayout(plotpanel,[3 2]);pg.RowHeight={56,'1x','1x'};pg.ColumnWidth={'1x','1x'};
+panelgrid=uigridlayout(plotpanel,[1 1]);panelgrid.Padding=[0 0 0 0];
+tabs=uitabgroup(panelgrid);
+response=uitab(tabs,'Title','Response plots');
+planttab=uitab(tabs,'Title','Plant animation');
+pg=uigridlayout(response,[3 2]);pg.RowHeight={56,'1x','1x'};pg.ColumnWidth={'1x','1x'};
 info=uilabel(pg,'Text','Select a saved experiment.','WordWrap','on','FontSize',12);
 info.Layout.Row=1;info.Layout.Column=[1 2];
 position=uiaxes(pg);position.Layout.Row=2;position.Layout.Column=1;
@@ -65,6 +72,48 @@ for axisindex=1:numel(axeslist)
     grid(axeslist(axisindex),'on');axeslist(axisindex).FontSize=11;
     xlabel(axeslist(axisindex),'Time (s)');
 end
+ag=uigridlayout(planttab,[3 2]);ag.RowHeight={'1x',40,46};
+ag.ColumnWidth={'1x',260};ag.Padding=[12 8 12 8];
+scene=uiaxes(ag);scene.Layout.Row=1;scene.Layout.Column=1;
+scene.XLim=[-7 8];scene.YLim=[-5 17];scene.YDir='reverse';
+scene.DataAspectRatio=[1 1 1];scene.Visible='off';hold(scene,'on');
+title(scene,'Electromagnet and levitated ball');
+rectangle(scene,'Position',[-3 -4 6 4],'FaceColor',[.16 .22 .32], ...
+    'EdgeColor',[.08 .14 .25],'Curvature',.12);
+for coilindex=1:6
+    rectangle(scene,'Position',[-2.8 -3.7+(coilindex-1)*.55 5.6 .22], ...
+        'FaceColor',[.84 .49 .16],'EdgeColor','none');
+end
+text(scene,0,-4.5,'Electromagnet','HorizontalAlignment','center','FontWeight','bold');
+plot(scene,[-3 3],[0 0],'-','Color',[.08 .14 .25],'LineWidth',3);
+referenceguide=plot(scene,[-3.6 3.6],[8 8],'--','Color',[.08 .58 .47]);
+text(scene,-6,6,'6 mm limit','Color',[.55 .34 .12],'FontSize',9);
+text(scene,-6,10,'10 mm limit','Color',[.55 .34 .12],'FontSize',9);
+plot(scene,[-3.6 3.6],[6 6],':','Color',[.7 .55 .35]);
+plot(scene,[-3.6 3.6],[10 10],':','Color',[.7 .55 .35]);
+ball=rectangle(scene,'Position',[-1.4 8 2.8 2.8],'Curvature',[1 1], ...
+    'FaceColor',colors(1,:),'EdgeColor',[.08 .14 .25],'LineWidth',1.5);
+gapline=plot(scene,[4.5 4.5],[0 8],'-','Color',[.2 .3 .45],'LineWidth',1.5);
+gaptop=plot(scene,[4.1 4.9],[0 0],'-','Color',[.2 .3 .45]);
+gapbottom=plot(scene,[4.1 4.9],[8 8],'-','Color',[.2 .3 .45]);
+gaptext=text(scene,4.9,4,'8.000 mm','FontWeight','bold','FontSize',11);
+text(scene,0,15,'Schematic geometry | gap to ball surface', ...
+    'HorizontalAlignment','center','FontSize',10,'Color',[.35 .4 .48]);
+readout=uilabel(ag,'Text','Select a saved trace.','WordWrap','on', ...
+    'FontSize',12,'FontColor',[.15 .22 .32]);readout.Layout.Row=1;readout.Layout.Column=2;
+transport=uigridlayout(ag,[1 5]);transport.Layout.Row=2;transport.Layout.Column=[1 2];
+transport.Padding=[0 0 0 0];transport.ColumnWidth={'1x',90,90,60,85};
+replaycontroller=uidropdown(transport,'Items',{'No trace'},'Enable','off', ...
+    'ValueChangedFcn',@replay_selected);
+playbutton=uibutton(transport,'Text','Play','Enable','off','ButtonPushedFcn',@play_pause);
+resetbutton=uibutton(transport,'Text','Reset','Enable','off','ButtonPushedFcn',@replay_reset);
+uilabel(transport,'Text','Speed');
+speed=uidropdown(transport,'Items',{'0.25x','1x','2x'},'ItemsData',[.25 1 2], ...
+    'Value',1,'ValueChangedFcn',@speed_changed);
+timeline=uislider(ag,'Limits',[0 1],'Enable','off', ...
+    'ValueChangingFcn',@seek_replay,'ValueChangedFcn',@seek_replay);
+timeline.Layout.Row=3;timeline.Layout.Column=[1 2];
+fig.DeleteFcn=@(~,~)stop_replay();
 reset_axes();
 tablepanel=uipanel(g,'Title','Recorded metrics | select a row to inspect its trace', ...
     'BackgroundColor',[1 1 1]);tablepanel.Layout.Row=3;tablepanel.Layout.Column=2;
@@ -80,6 +129,7 @@ refresh_results();
 if strcmp(action,'open'),fig.Visible='on';end
 
     function reset_axes()
+        clear_replay();
         titles={'Position','True tracking error','Applied current','Velocity'};
         units={'Gap (mm)','Error (mm)','Current (A)','Velocity (mm/s)'};
         for n=1:4
@@ -93,6 +143,7 @@ if strcmp(action,'open'),fig.Visible='on';end
             status.Text='A case is running. Close after it finishes or use MATLAB Stop.';
             return;
         end
+        stop_replay();
         delete(fig);
     end
     function mode_changed(~,~)
@@ -109,7 +160,7 @@ if strcmp(action,'open'),fig.Visible='on';end
         state.registry=discover_results(root);
         if isempty(state.registry)
             dataset.Items={'No results'};dataset.ItemsData=1;dataset.Value=1;
-            state.records=table();metrics.Data=table();return;
+            state.records=table();metrics.Data=table();reset_axes();return;
         end
         dataset.Items={state.registry.label};dataset.ItemsData=1:numel(state.registry);
         preferred=find(contains(string({state.registry.label}), ...
@@ -168,6 +219,8 @@ if strcmp(action,'open'),fig.Visible='on';end
                 add_curve(current,trace.i.t,trace.i.y,label,colors(cidx,:));
                 add_curve(velocity,trace.v.t,1000*trace.v.y,label,colors(cidx,:));
                 loaded=loaded+1;notes(end+1)=string(trace.feedback); %#ok<AGROW>
+                trace.label=label;trace.color=colors(cidx,:);
+                replay.traces{end+1}=trace;
                 clear trace;
             catch exception
                 missing=missing+1;notes(end+1)="Trace unavailable: "+string(exception.message); %#ok<AGROW>
@@ -182,6 +235,7 @@ if strcmp(action,'open'),fig.Visible='on';end
             for ax=axeslist,legend(ax,'show','Location','best','Interpreter','none');end
         end
         state.plotted=loaded>0;
+        prepare_replay();
         relative=relative_path(state.file,root);
         info.Text=sprintf('%s\nFeedback: %s | Original recorded metrics; plots may be reduced for display.', ...
             relative,strjoin(cellstr(unique(notes,'stable')),'; '));
@@ -200,6 +254,8 @@ if strcmp(action,'open'),fig.Visible='on';end
             add_curve(velocity,trace.v.t,trace.v.y*1000,'Saved trace',colors(1,:));
             yline(position,trace.reference*1000,'--','Reference','HandleVisibility','off');
             metrics.Data=table();state.plotted=true;
+            trace.label='Saved trace';trace.color=colors(1,:);
+            replay.traces={trace};prepare_replay();
             info.Text=sprintf('%s\nFeedback: %s | Metrics not inferred from a standalone trace.',name,trace.feedback);
             status.Text='Standalone saved trace | no simulation executed';
         catch exception
@@ -208,7 +264,7 @@ if strcmp(action,'open'),fig.Visible='on';end
     end
     function run_case(~,~)
         if state.busy || ~strcmp(mode.Value,'Single nominal run'),return;end
-        state.busy=true;set_controls('off');
+        stop_replay();state.busy=true;set_controls('off');
         done=onCleanup(@() finish_run(fig));
         status.Text='Preparing one nominal case... Runtime limit excludes model loading/compilation.';
         drawnow;
@@ -233,9 +289,11 @@ if strcmp(action,'open'),fig.Visible='on';end
         state.busy=false;set_controls('on');
         live=strcmp(mode.Value,'Single nominal run');
         runcontroller.Enable=onoff(live);runbutton.Enable=onoff(live);
+        enable_replay();
     end
     function set_controls(value)
-        components={mode,dataset,controller,scenario,refresh,loadtrace,exportbutton,runcontroller,runbutton};
+        components={mode,dataset,controller,scenario,refresh,loadtrace,exportbutton, ...
+            runcontroller,runbutton,replaycontroller,playbutton,resetbutton,timeline,speed};
         for n=1:numel(components),components{n}.Enable=value;end
     end
     function export_view(~,~)
@@ -248,12 +306,112 @@ if strcmp(action,'open'),fig.Visible='on';end
         end
     end
     function export_image(file)
+        stop_replay();
         drawnow;exportapp(fig,file);
     end
     function fail(exception)
         status.Text=['Error: ',exception.message];
         if strcmp(action,'open'),uialert(fig,exception.message,'Operation unavailable');end
     end
+    function stop_replay()
+        replay.playing=false;
+        if ~isempty(replay.timer) && isvalid(replay.timer)
+            stop(replay.timer);delete(replay.timer);
+        end
+        replay.timer=[];
+        if isvalid(playbutton),playbutton.Text='Play';end
+    end
+    function clear_replay()
+        stop_replay();replay.traces={};
+        replaycontroller.Items={'No trace'};replaycontroller.ItemsData=1;
+        replaycontroller.Value=1;enable_replay();
+        ball.Visible='off';gapline.Visible='off';gapbottom.Visible='off';
+        gaptop.Visible='off';gaptext.Visible='off';referenceguide.Visible='off';
+        readout.Text='No saved trace available for playback.';
+    end
+    function enable_replay()
+        available=~state.busy && ~isempty(replay.traces);
+        components={replaycontroller,playbutton,resetbutton,timeline,speed};
+        for n=1:numel(components),components{n}.Enable=onoff(available);end
+    end
+    function prepare_replay()
+        if isempty(replay.traces),return;end
+        labels=cellfun(@(trace)trace.label,replay.traces,'UniformOutput',false);
+        replaycontroller.Items=labels;replaycontroller.ItemsData=1:numel(labels);
+        replaycontroller.Value=1;enable_replay();replay_selected();
+    end
+    function replay_selected(varargin)
+        stop_replay();
+        if isempty(replay.traces),return;end
+        trace=replay.traces{replaycontroller.Value};
+        timeline.Limits=[trace.x.t(1) trace.x.t(end)];
+        timeline.MajorTicks=linspace(trace.x.t(1),trace.x.t(end),6);
+        show_frame(trace.x.t(1));
+    end
+    function show_frame(time)
+        trace=replay.traces{replaycontroller.Value};frame=replay_frame(trace,time);
+        replay.time=frame.time;timeline.Value=frame.time;
+        gap=frame.gap_mm;shown=min(12,max(0,gap));
+        ball.Position=[-1.4 shown 2.8 2.8];ball.FaceColor=trace.color;ball.Visible='on';
+        gapline.YData=[0 shown];gapbottom.YData=[shown shown];
+        gaptext.Position=[4.9 shown/2 0];gaptext.String=sprintf('%.3f mm',gap);
+        referenceguide.YData=1000*trace.reference*[1 1];
+        gapline.Visible='on';gapbottom.Visible='on';gaptop.Visible='on';
+        gaptext.Visible='on';referenceguide.Visible='on';
+        envelope='Inside 6-10 mm gap range';
+        if gap<6 || gap>10,envelope='Outside 6-10 mm gap range';end
+        if gap<0 || gap>12,envelope=[envelope,' | drawing clipped'];end
+        readout.Text=sprintf(['%s\nTime: %.3f / %.3f s\nGap: %.4f mm\n' ...
+            'Reference: %.3f mm\nError: %.4f mm\nCurrent: %.4f A\n' ...
+            'Velocity: %.3f mm/s\n%s\n\nSaved-data replay\n%s'], ...
+            trace.label,frame.time,trace.x.t(end),gap,1000*trace.reference, ...
+            gap-1000*trace.reference,frame.current_A,frame.velocity_mm_s,envelope,trace.feedback);
+    end
+    function play_pause(~,~)
+        if state.busy || isempty(replay.traces),return;end
+        if replay.playing,stop_replay();return;end
+        if replay.time>=timeline.Limits(2),show_frame(timeline.Limits(1));end
+        replay.origin=replay.time;replay.clock=tic;replay.playing=true;
+        playbutton.Text='Pause';
+        replay.timer=timer('ExecutionMode','fixedSpacing','Period',.05, ...
+            'TimerFcn',@replay_tick,'ErrorFcn',@replay_error);
+        start(replay.timer);
+    end
+    function replay_tick(~,~)
+        if ~isvalid(fig) || state.busy || ~replay.playing,stop_replay();return;end
+        time=min(timeline.Limits(2),replay.origin+toc(replay.clock)*speed.Value);
+        show_frame(time);
+        if time>=timeline.Limits(2),stop_replay();end
+    end
+    function replay_error(~,~)
+        stop_replay();
+        if isvalid(fig),status.Text='Playback stopped; the saved results remain available.';end
+    end
+    function seek_replay(~,event)
+        stop_replay();
+        if ~state.busy && ~isempty(replay.traces),show_frame(event.Value);end
+    end
+    function replay_reset(~,~)
+        stop_replay();
+        if ~isempty(replay.traces),show_frame(timeline.Limits(1));end
+    end
+    function speed_changed(~,~)
+        replay.origin=replay.time;replay.clock=tic;
+    end
+end
+
+function frame=replay_frame(trace,time)
+% Interpolate bounded display arrays only; never create a time-by-time matrix.
+time=min(trace.x.t(end),max(trace.x.t(1),time));
+frame=struct('time',time,'gap_mm',1000*interp1(trace.x.t,trace.x.y,time,'linear'), ...
+    'current_A',sample_replay_signal(trace.i,time), ...
+    'velocity_mm_s',1000*sample_replay_signal(trace.v,time));
+end
+
+function value=sample_replay_signal(signal,time)
+% Keep auxiliary channels within their own logged time ranges.
+time=min(signal.t(end),max(signal.t(1),time));
+value=interp1(signal.t,signal.y,time,'linear');
 end
 
 function value=onoff(condition)
@@ -503,11 +661,24 @@ for controller={'PID','LQI','SMC','AFSMC'}
     row=data(find(data.Controller==string(controller{1}),1),:);
     tracefile=find_trace(fileparts(file),row,file);assert(isfile(tracefile));
     trace=read_trace(tracefile);assert(trace.reference==.008 && numel(trace.x.t)<=6000);
-    assert(trace.x.t(1)==0 && trace.x.t(end)==2);clear trace;
+    assert(trace.x.t(1)==0 && abs(trace.x.t(end)-5)<1e-8);
+    frame=replay_frame(trace,trace.x.t(end));
+    assert(abs(frame.gap_mm-1000*trace.x.y(end))<1e-10);clear trace;
 end
 file=fullfile(root,'Results','Measurement','smc_estimated_state_v1','run_001','measurement_metrics.csv');
 data=read_records(file);trace=read_trace(find_trace(fileparts(file),data(1,:),file));
 assert(contains(trace.feedback,'diagnostic'));
+% Nonuniform and unequal channel grids, duration, clamping and unit conversion.
+synthetic=struct('x',struct('t',[0;1;5],'y',[.009;.008;.007]), ...
+    'i',struct('t',[.2;2;4],'y',[.1;.3;.5]), ...
+    'v',struct('t',[0;3;5],'y',[.003;0;-.002]));
+frame=replay_frame(synthetic,3);
+assert(frame.time==3 && abs(frame.gap_mm-7.5)<1e-12);
+assert(abs(frame.current_A-.4)<1e-12 && abs(frame.velocity_mm_s)<1e-12);
+frame=replay_frame(synthetic,-1);
+assert(frame.time==0 && frame.gap_mm==9 && frame.current_A==.1);
+frame=replay_frame(synthetic,10);
+assert(frame.time==5 && frame.gap_mm==7 && frame.current_A==.5);
 report=struct('pass',true,'dataset_count',numel(registry),'simulations_run',0);
 disp(report);
 end
