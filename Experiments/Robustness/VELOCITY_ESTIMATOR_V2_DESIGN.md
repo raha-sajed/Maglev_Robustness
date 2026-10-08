@@ -164,3 +164,58 @@ smooth away sensor jumps. Distinguish logged-grid diagnostics from continuous
 time guarantees. If needed logs are absent, report that limitation before
 proposing one bounded diagnostic case. This audit must precede any further
 bandwidth search; it is not itself a proof of causality or stability.
+
+## Saved SMC velocity-feedback audit - 2026-10-08
+
+Completed the preceding offline step without running a plant simulation. Read
+one measurement_trace.mat at a time from the first-order smc_zero_noise_v1 run,
+the continuous-output run at omega = 200 and its omega_400 run (all run_001).
+Required true position, true velocity, measured position and estimator logs were
+available. Each scalar log had strictly increasing timestamps and covered the
+evaluation interval; all reconstructed errors were finite. Estimated velocity
+at t = 0 was zero for all three, consistent with the specified zero initial
+velocity. This checks initial output, not every internal initialization equation.
+
+Use a common uniform diagnostic grid from 0 to 2 s with spacing 5 microseconds.
+Interpolate continuous true states and continuous estimator states linearly;
+use previous-sample interpolation for held measured position. For the first-order
+case reconstruct v_hat = (x_meas - q)/0.01 from held position and interpolated q
+to avoid interpolating across velocity jumps. For the continuous-output cases,
+interpolate the logged continuous v_hat. Do not extrapolate. These operations
+are saved-log diagnostics and do not alter simulated controller inputs.
+
+Define velocity error as v_hat - v, and sliding mismatch as
+(v_hat - v) + 50*(x_meas - x). Signed bias is the time integral of error divided
+by interval length; RMS is the square root of the time integral of squared error
+divided by interval length. Peak is the maximum absolute grid error. Use the
+full 0-2 s interval and the common final window 1.8-2 s. Values below are in
+mm/s, including sliding mismatch; multiply SI velocity values by 1000.
+
+| Estimator | Full bias | Full RMS | Full peak | Tail bias | Tail RMS | Tail peak | Tail sliding-mismatch RMS |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First order | 0.007390 | 5.764339 | 21.681813 | -0.029889 | 5.436718 | 9.525863 | 5.565856 |
+| Continuous output, 200 | -0.035022 | 13.969573 | 28.314718 | -0.820898 | 13.903636 | 20.646173 | 14.161390 |
+| Continuous output, 400 | -0.001236 | 7.238752 | 15.875607 | -0.000010 | 7.222126 | 10.678604 | 7.347243 |
+
+Full-run sliding-mismatch RMS values are respectively 5.901983, 14.230217 and
+7.364530 mm/s. Repeating the diagnostic calculation at 10 microseconds preserved
+the RMS ordering; full/tail velocity RMS and sliding-mismatch RMS changed by
+less than 0.03% relative to the 5-microsecond results. This checks diagnostic
+grid sensitivity only, not solver convergence or unlogged intersample peaks.
+
+The 400 setting has almost zero signed tail bias but greater tail RMS and peak
+velocity error than the first-order reference. Positive and negative errors can
+cancel in the signed mean while remaining significant in RMS. The observed
+ordering of tail velocity RMS agrees with the retained tail tracking-RMS
+ordering. However these are different closed-loop trajectories, not identical
+input signals fed into isolated filters; this is contextual evidence rather
+than a universal estimator ranking or a causal proof. Lower full-run peak
+velocity error at 400 does not override its higher full and tail RMS values.
+
+Decision remains unchanged: retain the first-order reference and do not promote
+either continuous-output candidate or start the full noise campaign. Next
+single step: review which metrics and tolerances caused the retained SMC/AFSMC
+solver-refinement failures, alongside tail RMS/peak measures, using saved
+comparison tables. Distinguish phase-sensitive signed-mean differences from
+meaningful trajectory differences before proposing an acceptance-policy change.
+Do not relax thresholds solely to make a failed configuration pass.
