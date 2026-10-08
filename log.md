@@ -2899,3 +2899,25 @@ or successful sampled/estimated-feedback operation. No controller gains were
 changed during this review. Failed earlier runs remain local diagnostic records.
 Next: inspect the failed traces for the first operating-envelope exit and define
 an explicit invalid-domain stopping policy before further robustness campaigns.
+
+### Position-envelope stop verification (run_004)
+
+The user executed all six cases with the temporary-model position guard enabled.
+Offline review of saved traces confirmed the lower-bound stop at
+0.167624019169439 s and approximately 6 mm, and the upper-bound stop at
+0.065113879648894 s and 10 mm. Both uncertain adaptation-off cases are recorded
+as incomplete and fail common gates; all six diagnostic sets pass. Tail RMSE is
+NaN for early stops because the specified final window was not reached. Their
+partial-run RMSE must not be compared directly with full-duration RMSE.
+
+The four successful cases remain complete and pass common gates; their whole-run
+RMSE values match run_003 within 1e-8 mm. Nominal-on also matches the frozen
+baseline. Raw-current feasibility passes up to the guarded stopping times; this
+does not contradict the infeasible raw command later in the unguarded high-mass
+trajectory. The guard stops at operating-envelope exit, not at a certified
+physical-validity boundary, and is not a controller or a total-memory guarantee.
+Only saved-data analysis was performed by the agent for this verification.
+
+Guard verification is complete; no repetition of the six-case campaign is
+needed. Next: document a decision on the measurement-feedback configuration
+before any noise campaign, using the existing estimator and isolation results.

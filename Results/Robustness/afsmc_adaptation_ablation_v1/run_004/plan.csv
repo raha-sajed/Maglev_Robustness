@@ -1,0 +1,7 @@
+CaseID,ScenarioID,AdaptationMode,Gamma,MassScale,KScale
+p000_nominal_adaptation_on,P000_NOMINAL,adaptation_on,1000,1,1
+p000_nominal_adaptation_off,P000_NOMINAL,adaptation_off,0,1,1
+p010_m_low_k_high_adaptation_on,P010_M_LOW_K_HIGH,adaptation_on,1000,0.9,1.1
+p010_m_low_k_high_adaptation_off,P010_M_LOW_K_HIGH,adaptation_off,0,0.9,1.1
+p010_m_high_k_low_adaptation_on,P010_M_HIGH_K_LOW,adaptation_on,1000,1.1,0.9
+p010_m_high_k_low_adaptation_off,P010_M_HIGH_K_LOW,adaptation_off,0,1.1,0.9
