@@ -2863,3 +2863,39 @@ unverified assumptions and the scope of ideal-feedback claims are explicit.
 Do not certify a fuzzy residual bound or measured-feedback stability without
 supporting evidence. Then define a small matched-setting adaptation ablation
 before launching further estimator tuning or a noise campaign.
+
+## 2026-10-08 - Completed AFSMC adaptation ablation
+
+Reviewed the six saved cases in
+Results/Robustness/afsmc_adaptation_ablation_v1/run_003 without rerunning simulations.
+The experiment uses true-state feedback and unchanged controller settings except
+for gamma = 1000 (adaptation on) versus gamma = 0 (adaptation off).
+
+| Scenario (mass scale, magnetic coefficient scale) | On RMSE (mm) | Off RMSE (mm) | On tail RMSE (mm) | Off tail RMSE (mm) | Common gates on/off |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Nominal (1, 1) | 0.120331 | 0.125704 | 0.000218943 | 9.76121e-12 | Pass / Pass |
+| Lower mass, higher coefficient (0.9, 1.1) | 0.214509 | 17.5572 | 0.00188039 | 29.1651 | Pass / Fail |
+| Higher mass, lower coefficient (1.1, 0.9) | 0.301613 | 2912.21 | 0.00194371 | 6946.12 | Pass / Fail |
+
+All six diagnostic checks sets pass, including zero compensation in off mode.
+The nominal-on trace also matches the frozen baseline. With adaptation on, all
+three scenarios satisfy common gates and raw-current feasibility. Nominal
+adaptation slightly improves whole-run RMSE but leaves a small tail bias; off
+mode approaches numerical zero in the nominal tail.
+
+The lower-mass off case crosses the positive-gap boundary and activates the
+numerical position floor. Metrics after leaving the physical domain must not be
+interpreted as physical tracking performance. The higher-mass off case leaves
+the position and velocity envelopes; raw current reaches approximately 2618.42 A,
+while applied current is limited to 1 A. Its large errors describe a failed
+simulation trajectory outside the intended operating envelope, not a validated
+physical excursion. Applied-current limits passing does not imply raw-command
+feasibility or successful tracking.
+
+These matched-setting cases support a useful role for adaptation in the two
+selected uncertain plants at the frozen robust gain k_s = 1. They do not prove
+stability, universal robustness, superiority to the separately tuned fixed SMC,
+or successful sampled/estimated-feedback operation. No controller gains were
+changed during this review. Failed earlier runs remain local diagnostic records.
+Next: inspect the failed traces for the first operating-envelope exit and define
+an explicit invalid-domain stopping policy before further robustness campaigns.
