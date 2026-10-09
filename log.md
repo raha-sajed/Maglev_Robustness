@@ -2921,3 +2921,133 @@ Only saved-data analysis was performed by the agent for this verification.
 Guard verification is complete; no repetition of the six-case campaign is
 needed. Next: document a decision on the measurement-feedback configuration
 before any noise campaign, using the existing estimator and isolation results.
+
+## 2026-10-09 - Defense scope, measurement decision and GUI
+
+### Measurement-feedback candidate decision
+
+The user ran run_smc_estimated_state_sanity.m with the continuous-output
+estimator at 400 rad/s. This candidate supplies both estimated position and
+estimated velocity to SMC, instead of held sampled position and estimated
+velocity. The saved candidate is under
+Results/Measurement/smc_estimated_state_v1/run_001.
+
+| SMC input configuration | Tail RMSE (mm) | Tail peak absolute error (mm) |
+| --- | ---: | ---: |
+| Original first-order estimator, held position | 0.017600 | 0.029906 |
+| Continuous-output estimator, held position, 400 rad/s | 0.020394 | 0.030419 |
+| Continuous-output estimator, estimated position, 400 rad/s | 0.023521 | 0.033783 |
+
+All five wiring and estimator diagnostics pass for the estimated-state case;
+common operating gates and raw-current feasibility also pass. Tail RMSE is
+approximately 15.3% higher and tail peak error 11.1% higher than the held-position
+400 rad/s candidate. Supplying both estimated states therefore does not establish
+an improvement. Neither continuous-output candidate replaces the original
+measurement path as a validated configuration. A wiring pass does not resolve
+the previous numerical-refinement failures or certify noise robustness.
+
+The measurement branch remains a documented diagnostic investigation. Further
+bandwidth sweeps and measurement-aware controller redesign are deferred for the
+defense scope, unless the supervisor requires them. No controller equations or
+frozen gains were changed by this decision.
+
+### Defense-first scope decision
+
+The supplied bachelor-project proposal was reviewed against the existing work.
+The immediate delivery prioritizes the nonlinear plant model, controller design,
+recorded comparisons, parameter uncertainty, force disturbances, and clear
+documentation of assumptions and limitations. Publication-oriented novelty and
+further estimator/controller development are deferred until after defense if
+time permits. This is a working scope decision requiring supervisor agreement,
+not a claim that the proposal has been formally signed off.
+
+The GUI is required by the user. Recorded results and a prerecorded GUI
+demonstration can support the defense without relying on heavy live simulations.
+The current implementation models a current-input plant; it does not demonstrate
+hardware operation or include a validated coil/current-loop implementation.
+AFSMC benefits remain scenario-dependent, and ideal-feedback derivation claims
+must retain their stated assumptions. No universal controller superiority or
+global measured-feedback stability is claimed.
+
+The earlier 55% estimate covered a broader research scope. For the revised
+defense-first scope, the working estimates are approximately 75-85% of technical
+proposal goals and 60-70% of the complete defense delivery, including reporting,
+GUI and presentation preparation. These are approximate planning estimates,
+not measured completion percentages; supervisor feedback may change the scope.
+
+### Retained result organization
+
+The failed AFSMC ablation attempts run_001 and run_002 were moved to
+Results/Robustness/archive/afsmc_adaptation_ablation_v1. Their retained files were
+checked for unchanged contents. The archive directory is excluded by .gitignore.
+The completed unguarded run_003 and guarded run_004 remain in the active results
+directory for comparison and interpretation. Archived failures are excluded from
+the GUI dataset catalog.
+
+### Defense dashboard implementation
+
+GUI/maglev_gui.m now provides a programmatic MATLAB R2022a interface built with
+uifigure. The GUI source is an ordinary tracked .m file, so the existing *.mlapp
+ignore rule did not need modification. This supersedes the earlier note that
+the GUI directory was empty.
+
+The saved-results mode discovers supported result tables, filters controllers
+and scenarios/settings, displays recorded metrics and loads matching saved
+traces for position, true tracking error, applied current and velocity. Opening
+or browsing saved results does not run Simulink. Legacy parameter-uncertainty
+tables without retained per-case traces remain viewable as metrics; missing
+traces are reported rather than reconstructed.
+
+The separate single-nominal-run mode prepares one temporary model copy with
+frozen controller parameters and ideal-state feedback. It retains a position
+envelope stop, a 60-second simulator runtime limit and a 100,000-point cap per
+workspace log. The timeout excludes loading/compilation and does not guarantee
+total memory consumption. Source models are not edited. New runs are saved under
+Results/GUI/nominal_v1/run_NNN with inputs, metadata, a trace, metrics and a nominal
+baseline comparison. This new GUI execution path has not yet received end-to-end
+runtime verification.
+
+The viewer rejects MAT files or selected trace payloads over 128 MiB and reduces
+each plotted signal to at most 6,000 display points. Recorded metrics are not
+recomputed from reduced display arrays. Saved MAT traces are required locally
+for plots and replay; CSV files alone do not package a complete demonstration.
+
+### Ball and electromagnet playback
+
+The Plant animation tab adds a schematic electromagnet and ball, with the gap
+measured from the pole face to the ball surface. The scene displays saved
+position, reference gap, tracking error, applied current, velocity and simulation
+time. The selected controller can be replayed independently when multiple
+controllers are plotted. Play/pause, reset, a time slider and 0.25x/1x/2x playback
+speeds are available.
+
+Playback interpolates the bounded display arrays one time instant at a time;
+it does not rerun the plant, allocate pairwise timestamp matrices or change
+recorded results. A fixed-spacing timer updates the scene. Playback stops when
+changing traces, before a new simulation, when exporting an image and when the
+window is closed or deleted. The schematic clips drawing positions outside its
+display range while preserving the actual numeric gap and an explicit warning.
+It is a saved simulation replay, not a physical apparatus or a real-time solver
+visualization. The header background was also corrected for text contrast.
+
+### Verification and remaining work
+
+The user's screenshot confirms that the initial dashboard loads the saved
+disturbance experiment, displays four controller traces and presents the recorded
+metric table. The animation extension has passed MATLAB Code Analyzer with no
+findings and a whitespace/diff check. No Persian comments or strings were added
+to GUI source.
+
+The read-only maglev_gui('check') path now includes playback checks for unequal,
+nonuniform signal grids, interpolation, time clamping and unit conversion.
+Its disturbance-duration assertion was corrected from two seconds to the
+recorded five-second experiment duration. These newly added MATLAB runtime
+checks have not yet been executed. Local MATLAB startup attempts stalled before
+test execution and were interrupted; no new simulation was launched during GUI
+implementation. The animation appearance, transport controls and timer cleanup
+still require confirmation in the user's MATLAB session.
+
+Next single step: verify saved-data animation in MATLAB without running a new
+plant simulation. After that, confirm the defense scope with the supervisor and
+prepare a representative demonstration, consolidated report and defense slides.
+Measurement-noise robustness remains unverified and is not implied by the GUI.
