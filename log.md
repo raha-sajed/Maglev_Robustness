@@ -3051,3 +3051,110 @@ Next single step: verify saved-data animation in MATLAB without running a new
 plant simulation. After that, confirm the defense scope with the supervisor and
 prepare a representative demonstration, consolidated report and defense slides.
 Measurement-noise robustness remains unverified and is not implied by the GUI.
+
+## 2026-10-10 - Combined robustness pilot and verified comparison figures
+
+### Scenario definition and guarded execution
+
+Experiments/Robustness/build_combined_scenarios.m defines seven matched scenarios:
+one nominal control, two parameter-only controls, two force-only controls and two
+combined cases. The parameter pairs are mass -5% / magnetic coefficient +5% and
+mass +5% / magnetic coefficient -5%. The combined cases pair these respectively
+with negative and positive pulses of 0.04905 N, applied from 1 to 1.2 s. Pulse
+magnitude is five percent of nominal weight and remains fixed across actual
+masses. Every case uses ideal-state feedback, zero measurement noise, a
+five-second duration and frozen controller parameters.
+
+Experiments/Robustness/run_combined_campaign.m executes at most one new case per
+invocation and supports resuming retained results. It uses temporary model copies,
+a 6-10 mm position-envelope stop, a 60-second simulator runtime limit and a
+100,000-point cap per workspace log. Loading and compilation are outside the
+timeout; these controls do not guarantee total memory usage. No source model or
+controller tuning was changed.
+
+The user completed all 28 cases for PID, LQI, SMC and AFSMC under
+Results/Combined/ideal_feedback_pilot_v1/run_001. All cases completed five seconds
+and passed the recorded acceptance criteria. All four nominal controls also
+passed their frozen-baseline comparisons. NominalMatchPass is NaN in nonnominal
+cases because that check is not applicable. Acceptance covers this selected
+pilot; it is not a general stability or measurement-noise robustness certificate.
+
+### Disturbance metadata correction
+
+Review identified five disturbance descriptor fields overwritten with NaN while
+assembling result rows. The runner now preserves scenario metadata. Its repair
+mode restored 140 missing descriptor values in the retained 28-case dataset from
+the saved plan, with a local backup and consistency checks. The user successfully
+executed the repair. Metrics, acceptance decisions and original execution input
+hashes were preserved; no simulation was repeated. Historical input hashes were
+not replaced with hashes of the subsequently corrected source.
+
+### Matched analysis and interpretation
+
+Experiments/Robustness/analyze_combined_campaign.m validates the original result
+and plan CSV files, matches each combined case to its nominal, parameter-only and
+force-only references, and generates tracking_comparison.csv and
+effort_comparison.csv. The user executed the analysis successfully: 28 completed
+cases, 28 accepted cases and eight matched combined comparisons. Analysis does
+not load MAT traces or run simulations.
+
+| Controller | Low mass / high coefficient / negative pulse: peak error (mm) | Recovery (s) | High mass / low coefficient / positive pulse: peak error (mm) | Recovery (s) |
+| --- | ---: | ---: | ---: | ---: |
+| PID | 0.167687 | 0.248757 | 0.190940 | 0.440456 |
+| LQI | 0.031655 | 0 | 0.031796 | 0 |
+| SMC | 0.001401 | 0 | 0.001549 | 0 |
+| AFSMC | 0.530914 | 0.031673 | 0.172878 | 0 |
+
+Peak absolute tracking error covers 1-5 s, beginning at pulse start. Recovery is
+measured after pulse end at 1.2 s, using a +/-0.05 mm error band and a 0.2 s hold.
+Zero recovery means the condition is met from pulse end; it does not mean zero
+error or absence of a disturbance response. Whole-run RMS covers 0-5 s and also
+includes the initial transient, so it must not substitute for post-start metrics.
+
+SMC has the smallest combined-case post-start peak in these two scenarios. LQI
+has similar peak errors in both scenarios. PID needs the longest recovery and
+briefly saturates at 1 A, for approximately 1.321 and 1.348 ms. The other three
+controllers have no recorded applied-current saturation. AFSMC recovers quickly
+but has the largest combined peak in the low-mass case; passing acceptance does
+not establish superiority in every performance metric.
+
+Raw-command feasibility passes for SMC and AFSMC. It remains NaN for PID and LQI
+because their raw-command logs are unavailable, rather than being interpreted
+as a pass or failure. Maximum current and current-deviation integral cover the
+whole run, including initialization. The latter is integral((i-i_nominal)^2 dt)
+in A^2 s, not electrical energy in joules. Differences against matched references
+are descriptive comparisons, not an additive decomposition of nonlinear effects.
+
+### Figure export and verification
+
+Experiments/Robustness/plot_combined_comparison.m reuses the validated CSV
+analysis and exports three PNG/PDF pairs: tracking_metrics, recovery_metrics and
+current_metrics. The user executed it successfully; outputs are under
+Results/Combined/ideal_feedback_pilot_v1/run_001/figures/review_001. The agent
+inspected all three PNG files and confirmed readable labels, displayed numeric
+values and shared limits across paired tracking/recovery scenario panels. PDFs
+were exported successfully but were not separately rendered for visual review.
+No simulation or MAT-trace loading occurred, and original result tables were
+unchanged. Comparison tables saved: 0 is expected in the plotting invocation.
+
+Both analysis and plotting source passed MATLAB Code Analyzer without findings;
+the user's executions now confirm their runtime paths on the retained dataset.
+The figures summarize metrics rather than reconstructing time-domain responses.
+Source code, CSV tables and selected report figures may be tracked; retained MAT
+traces, checkpoints and analysis MAT files remain local under existing ignore
+rules and are still needed for saved-trace replay.
+
+### Current scope and remaining work
+
+The combined ideal-feedback pilot is complete, analyzed and plotted. This adds
+defense evidence for simultaneous mild parameter uncertainty and a force pulse,
+without changing the earlier measurement-feedback limitations or closing the
+pending GUI animation verification. No new completion-percentage estimate is
+assigned solely from this campaign.
+
+Next: consolidate a short supervisor-facing summary of completed objectives,
+controller tradeoffs and remaining limitations, and agree whether a small,
+guarded measurement-noise pilot is required for defense. A full noise campaign,
+measurement-aware redesign and publication-oriented novelty remain outside the
+verified results reported here. GUI replay confirmation, the final report and
+defense slides are still pending.
