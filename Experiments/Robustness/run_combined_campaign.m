@@ -3,15 +3,20 @@ function campaign=run_combined_campaign(run_simulations,resume_folder)
 % run_combined_campaign(false) prepares the plan without loading models.
 % campaign=run_combined_campaign(true) creates a new run and executes one case.
 % Resume with run_combined_campaign(true,campaign.output_folder).
+% run_combined_campaign('repair',folder) repairs saved scenario metadata only.
 % Recorded failures are retained, not automatically retried. All four nominal
 % controls must pass before the remaining parameter/force/combined cases.
 if nargin<1,run_simulations=false;end
 if nargin<2,resume_folder='';end
-validateattributes(run_simulations,{'logical'},{'scalar'});
 assert((ischar(resume_folder) && (isrow(resume_folder) || isempty(resume_folder))) || ...
     (isstring(resume_folder) && isscalar(resume_folder) && ~ismissing(resume_folder)), ...
     'Resume folder must be a text scalar.');
 folder=fileparts(mfilename('fullpath'));root=fileparts(fileparts(folder));
+if ischar(run_simulations) || isstring(run_simulations)
+    validatestring(run_simulations,{'repair'});
+    campaign=repair_metadata(root,char(resume_folder));return;
+end
+validateattributes(run_simulations,{'logical'},{'scalar'});
 oldpath=path;path_cleanup=onCleanup(@()path(oldpath));
 addpath(folder,fullfile(root,'Controllers','Adaptive_Fuzzy_SMC'));
 [scenarios,cfg]=build_combined_scenarios();
@@ -178,6 +183,8 @@ else
 end
 entry=blank_entry(plan);names=fieldnames(row);
 for n=1:numel(names),entry.(names{n})=row.(names{n});end
+% Metric helpers leave scenario force descriptors NaN; restore the plan values.
+entry=apply_scenario_metadata(entry,plan);
 x=out.get('x_out');entry.StopTime_s=x.Time(end);
 if entry.RunCompletionPass && scenario.DisturbanceMode==cfg.disturbance.none
     t=x.Time(:);error=x.Data(:)-cfg.test.x_reference;
@@ -205,6 +212,134 @@ if ismember('i_cmd_out',out.who)
         min(raw)>=cfg.test.current_min-1e-10 && max(raw)<=cfg.test.current_max+1e-10);
 end
 % Raw-command feasibility is descriptive; PID saturation is not a blanket failure.
+end
+
+function fields=scenario_metadata_fields()
+fields={'DisturbanceMode','DisturbanceAmplitude_N','DisturbanceStart_s', ...
+    'DisturbanceEnd_s','DisturbanceFrequency_Hz'};
+end
+
+function entry=apply_scenario_metadata(entry,plan)
+fields=scenario_metadata_fields();
+assert(height(entry)==1 && height(plan)==1 && entry.CaseID==plan.CaseID && ...
+    entry.Controller==plan.Controller && entry.ScenarioID==plan.ScenarioID, ...
+    'Metadata repair requires matching case identities.');
+for n=1:numel(fields)
+    value=plan.(fields{n});
+    assert(isscalar(value) && isnumeric(value) && isfinite(value), ...
+        'Saved plan has an invalid disturbance descriptor.');
+    previous=entry.(fields{n});
+    assert(isnan(previous) || previous==value, ...
+        'A nonmissing descriptor conflicts with the original plan; repair stopped.');
+    entry.(fields{n})=value;
+end
+end
+
+function campaign=repair_metadata(root,output)
+% Never load traces, start Simulink or replace original simulation provenance.
+assert(~isempty(output),'Supply the existing completed campaign folder.');
+parent=fullfile(root,'Results','Combined','ideal_feedback_pilot_v1');
+output=char(java.io.File(output).getCanonicalPath());
+parent=char(java.io.File(parent).getCanonicalPath());
+assert(startsWith(output,[parent,filesep]),'Repair folder is outside this campaign.');
+saved=load(fullfile(output,'inputs.mat'),'inputs');plan=saved.inputs.plan;
+assert(strcmp(saved.inputs.schema,'combined-campaign-v1') && height(plan)==28 && ...
+    numel(unique(plan.CaseID))==28,'Unexpected saved campaign schema or plan.');
+saved_campaign=load(fullfile(output,'campaign.mat'),'campaign');
+assert(saved_campaign.campaign.completed,'Repair is limited to completed campaigns.');
+before=read_records(output,plan);
+assert(all(before.Status~="pending"),'Missing case records; repair stopped.');
+fields=scenario_metadata_fields();others=setdiff(before.Properties.VariableNames,fields,'stable');
+after=before;changed_values=0;
+% Preflight every case before writing anything; retain all record variables.
+records=cell(height(plan),1);
+for n=1:height(plan)
+    file=fullfile(output,char(plan.CaseID(n)+"_record.mat"));
+    records{n}=load(file);
+    patched=apply_scenario_metadata(records{n}.entry,plan(n,:));
+    changed_values=changed_values+sum(isnan(records{n}.entry{1,fields}));
+    assert(isequaln(records{n}.entry(:,others),patched(:,others)), ...
+        'Repair attempted to change metrics or acceptance fields.');
+    records{n}.entry=patched;after(n,:)=patched;
+end
+assert(isequaln(before(:,others),after(:,others)), ...
+    'Nonmetadata case fields must remain identical.');
+assert(isequaln(saved_campaign.campaign.results(:,others),before(:,others)), ...
+    'Campaign summary differs from retained records; investigate before repair.');
+csvfile=fullfile(output,'all_results.csv');
+csv_before=readtable(csvfile,'TextType','string');
+assert(isequal(csv_before.Properties.VariableNames,before.Properties.VariableNames) && ...
+    isequal(csv_before.CaseID,before.CaseID),'Result CSV case schema or order differs.');
+% Count the union so a retry after repaired MAT records still reports CSV fixes.
+changed_values=sum(isnan(before{:,fields}) | isnan(csv_before{:,fields}),'all');
+for n=1:numel(fields)
+    expected=plan.(fields{n});observed=csv_before.(fields{n});
+    tolerance=8*eps(max(1,abs(expected)));
+    if strcmp(fields{n},'DisturbanceMode'),tolerance=zeros(size(expected));end
+    assert(all(isnan(observed) | (isfinite(observed) & ...
+        abs(observed-expected)<=tolerance)), ...
+        'A saved CSV descriptor conflicts with the original plan: %s.',fields{n});
+end
+for n=1:numel(others)
+    name=others{n};left=csv_before.(name);right=before.(name);
+    if isnumeric(right) || islogical(right)
+        delta=abs(double(left)-double(right));
+        assert(all((isnan(double(left)) & isnan(double(right))) | ...
+            delta<=1e-12*max(1,abs(double(right)))), ...
+            'Result CSV disagrees with retained metrics in %s.',name);
+    else
+        if isnumeric(left) && all(isnan(left))
+            left=repmat("",size(left));
+        else
+            left=string(left);
+        end
+        right=string(right);
+        left(ismissing(left))="";right(ismissing(right))="";
+        assert(isequal(left,right),'Result CSV disagrees with retained case labels.');
+    end
+end
+backup=fullfile(output,'metadata_repair_backup.mat');
+if ~isfile(backup)
+    original_records=cell(height(plan),1);
+    for n=1:height(plan)
+        original_records{n}=load(fullfile(output,char(plan.CaseID(n)+"_record.mat")));
+    end
+    original_csv=fileread(csvfile);original_campaign=saved_campaign.campaign;
+    save(backup,'original_records','original_csv','original_campaign');
+end
+for n=1:height(plan)
+    file=fullfile(output,char(plan.CaseID(n)+"_record.mat"));
+    stored=records{n};temporary=[file,'.repair.tmp.mat'];
+    save(temporary,'-struct','stored');movefile(temporary,file,'f');
+end
+verified=read_records(output,plan);
+assert(isequaln(verified,after),'Repaired records failed verification.');
+% Preserve parsed CSV values for every other field, verified after writing.
+csv_after=csv_before;
+for n=1:numel(fields),csv_after.(fields{n})=plan.(fields{n});end
+temporary=[csvfile,'.repair.tmp.csv'];writetable(csv_after,temporary);
+check=readtable(temporary,'TextType','string');
+assert(isequaln(check(:,others),csv_before(:,others)), ...
+    'CSV round trip changed fields outside the repair.');
+for n=1:numel(fields)
+    expected=plan.(fields{n});observed=check.(fields{n});
+    tolerance=8*eps(max(1,abs(expected)));
+    if strcmp(fields{n},'DisturbanceMode'),tolerance=zeros(size(expected));end
+    assert(all(isfinite(observed) & abs(observed-expected)<=tolerance), ...
+        'CSV descriptor differs from saved plan: %s.',fields{n});
+end
+movefile(temporary,csvfile,'f');
+campaign=saved_campaign.campaign;campaign.results=verified;
+campaign.simulated=false;
+campaign.metadata_repair=struct('schema','combined-metadata-repair-v1', ...
+    'fields',{fields},'changed_values_this_call',changed_values, ...
+    'metrics_unchanged',true,'source_provenance_unchanged',true, ...
+    'repaired_at',datetime('now'));
+temporary=fullfile(output,'campaign.repair.tmp.mat');save(temporary,'campaign');
+movefile(temporary,fullfile(output,'campaign.mat'),'f');
+fprintf('Metadata repair verified: %d missing values restored.\n',changed_values);
+fprintf('Metrics, acceptance and original input hashes unchanged; no simulation run.\n');
+disp(verified(:,[{'CaseID'},fields]));
 end
 
 function prefix=nominal_prefix(out,stop_time)
