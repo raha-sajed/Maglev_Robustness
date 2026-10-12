@@ -1,0 +1,5 @@
+EvaluationID,FiniteEstimates,PositiveCovarianceDiagonal,FiniteInnovations,AllEstimatesInsideOperatingGap,MeanNIS_after50ms,EKFRuntime_s,ReusedFromMismatch
+q_original_nominal,1,1,1,1,0.961270139848626,NaN,1
+q_original_mass_low_k_high,1,1,1,1,9.67308606268592,NaN,1
+q_original_mass_high_k_low,1,1,1,1,11.5916870209714,NaN,1
+q_x10_nominal,1,1,1,1,0.881329794788938,0.379498084,0
