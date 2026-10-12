@@ -1,0 +1,6 @@
+CaseID,RandomSeed,FiniteEstimates,PositiveCovarianceDiagonal,FiniteInnovations,AllEstimatesInsideOperatingGap,MeanNIS_after50ms,EKFRuntime_s,ReusedFromPilot
+noise_5um_seed_001,1,1,1,1,1,0.961270139848626,NaN,1
+noise_5um_seed_002,2,1,1,1,1,0.934656385615342,0.44801,0
+noise_5um_seed_003,3,1,1,1,1,0.869644605812177,0.38269225,0
+noise_5um_seed_004,4,1,1,1,1,0.917889190543368,0.376515959,0
+noise_5um_seed_005,5,1,1,1,1,0.885331927827242,0.358792417,0
