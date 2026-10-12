@@ -3158,3 +3158,211 @@ guarded measurement-noise pilot is required for defense. A full noise campaign,
 measurement-aware redesign and publication-oriented novelty remain outside the
 verified results reported here. GUI replay confirmation, the final report and
 defense slides are still pending.
+
+## 2026-10-11 - GUI recorded metrics and single nominal execution
+
+GUI/maglev_gui.m now displays recorded acceptance, post-start peak error,
+recovery delay, tail errors and saturation duration when those columns exist.
+Equivalent saved tail-metric names are mapped consistently without recalculation.
+The selected scenario/setting is shown above the plots, with full paths and
+identifiers available as tooltips. Initial selection prefers the combined pilot;
+refresh retains the selected experiment when it still exists.
+
+The user executed a single nominal LQI case from the GUI and exported a dashboard
+showing the Plant animation tab at the final recorded time. The retained result
+under Results/GUI/nominal_v1/run_001 completed 0-2 s, passed common operating gates
+and passed its frozen nominal comparison (NominalMatchPass = 1). Whole-run tracking
+RMS is 0.122083 mm; final gap is approximately 8 mm and equilibrium current is
+approximately 0.319616 A. This verifies one nominal GUI execution and a rendered
+saved-data animation frame, not every controller, transport control or cleanup
+path. GUI adapter checks and remaining usability verification are still pending.
+
+For this nominal GUI run, post-disturbance metrics are inapplicable because no
+force pulse occurs. The common-metric execution path did not calculate the tail
+RMS/peak fields, so those remain NaN rather than representing failed tracking.
+Clearer distinction between unavailable and inapplicable metrics remains a GUI
+presentation task. Play replays retained data; Run executes a new simulation.
+
+## 2026-10-12 - EKF implementation, offline validation and Q-screen decision
+
+### Supervisor feedback and estimator scope
+
+The supervisor advised that differentiation is sensitive to measurement noise,
+suggested Kalman estimation and emphasized the GUI. The user chose to pursue
+Kalman estimation and GUI completion. A two-state EKF was selected to use the
+existing nonlinear current-input plant model; mass/force estimation, hardware
+implementation and replacement of controller gains were not included.
+
+Experiments/Robustness/maglev_ekf.m implements explicit-state initialization and
+sampled prediction/correction for [gap; velocity]. Inputs are measured position
+and the applied current from the previous sample interval. True velocity is not
+an estimator input. The mean prediction uses RK4 and its analytic discrete
+Jacobian. Continuous white-acceleration diffusion is discretized using a frozen
+local Jacobian and a fixed 4-by-4 Van Loan matrix exponential; the correction
+uses Joseph covariance form. Covariance/domain failures are reported without
+silent clipping, resets or regularization.
+
+Provisional settings are Ts = 1 ms, position measurement standard deviation
+5 um (R = (5e-6 m)^2), and acceleration diffusion q = 1e-4 m^2/s^3. The initial
+prior is [9 mm; 0 m/s], with standard deviations 0.1 mm and 0.01 m/s before the
+first measurement correction. q is a continuous diffusion intensity, not an
+acceleration variance per sample. These settings were candidates, not validated
+sensor specifications or final tuning.
+
+The user ran maglev_ekf('check'): all six core checks passed, with no simulation
+or trace loading. Checks cover equilibrium/timing, the discrete Jacobian,
+determinism, measurement correction, covariance positivity and invalid inputs.
+Independent numerical checks also passed. These checks establish implementation
+behavior, not estimation performance or closed-loop stability. The agent's
+bounded core Code Analyzer attempt timed out; the user's core runtime check did
+complete successfully.
+
+### Nominal saved-trace pilot and figures
+
+Experiments/Robustness/run_ekf_saved_trace_pilot.m evaluates 0-2 s of the retained
+ideal-feedback nominal LQI trace, with 2001 sensor samples. It compares EKF,
+the existing first-order differentiator (tau = 10 ms) and backward difference.
+Each method receives the same measured position; true velocity is used only for
+scoring. Position/velocity truth is interpolated from the recorded signals, and
+previous sampled applied current is held across each EKF interval. This replay
+approximation and synthetic sensor noise do not reproduce a noisy closed loop.
+
+The user completed zero-noise and 5-um noise cases with seed 1 under
+Results/Measurement/ekf_saved_trace_pilot_v1/run_001. The positive EKF R remains
+unchanged in the zero-noise diagnostic. Whole-window scores cover 0.001-2 s,
+excluding t=0 for every method because backward difference is unavailable there;
+tail scores cover 1.5-2 s. RMS is time-weighted. First-order and backward-difference
+position values remain the measured position, not a separate position estimate.
+
+| Noise | Method | Position RMS (mm) | Velocity RMS (mm/s) | Tail velocity RMS (mm/s) |
+| --- | --- | ---: | ---: | ---: |
+| Zero | EKF | 0.000180 | 0.148779 | 2.987e-8 |
+| Zero | First order | 0 | 0.779069 | 1.032e-6 |
+| Zero | Backward difference | 0 | 0.076318 | 3.728e-8 |
+| 5 um | EKF | 0.002596 | 0.443673 | 0.412446 |
+| 5 um | First order | 0.005136 | 0.944771 | 0.534888 |
+| 5 um | Backward difference | 0.005136 | 7.256898 | 7.455082 |
+
+All reported computational checks passed, including finite estimates,
+positive covariance diagonals, finite innovations and the estimated gap range.
+Core covariance checks also reject invalid full matrices during each update.
+Processing took approximately 0.46-0.51 s per 2001-sample case on the user's
+session; this is offline execution timing, not hardware real-time certification.
+At seed 1, EKF reduces whole-window velocity RMS by approximately 53% versus the
+first-order filter. It does not outperform backward difference in zero-noise
+whole-window velocity RMS, and retains an initial transient error.
+
+Experiments/Robustness/plot_ekf_saved_trace_pilot.m exports zero-noise, noisy and
+RMS-comparison figures under the pilot's figures/review_001 directory. The user
+completed all six metric reproduction checks; maximum differences are at most
+approximately 3.6e-14, consistent with numeric rounding. The agent inspected all
+three PNGs for readability and transient/tail presentation. PDFs were exported
+but not separately rendered. No estimator rerun or simulation occurred.
+
+### Five-seed nominal repeatability check
+
+Experiments/Robustness/run_ekf_seed_check.m fixes all estimator settings and the
+5-um noise level, using seeds 1-5 on the same nominal trajectory. Seed 1 was
+reused from the pilot; each subsequent invocation evaluated at most one new
+seed. In every seed, all three methods received the same measurement realization.
+Results are under Results/Measurement/ekf_seed_check_v1/run_001.
+
+An initial identifier-type bug caused a logical-scalar comparison error after
+seed 2 had already been saved. Text normalization and a string-format plan fixed
+the issue. The read-only estimator recheck mode recovered both saved results
+without recomputation; original checkpoint files and execution hashes were
+preserved. Compatibility permits only the specifically identified former runner
+hash while keeping numerical settings, source data and other provenance strict.
+Seeds 3-5 then completed successfully.
+
+| Method | Mean position RMS (mm) | Mean velocity RMS (mm/s) | Velocity RMS range (mm/s) | Mean tail velocity RMS (mm/s) |
+| --- | ---: | ---: | --- | ---: |
+| EKF | 0.002554 | 0.442428 | 0.408446-0.481615 | 0.377497 |
+| First order | 0.005011 | 0.924810 | 0.892662-0.944771 | 0.502473 |
+| Backward difference | 0.005011 | 7.058175 | 6.898623-7.256898 | 6.951954 |
+
+EKF had lower whole-window and tail velocity RMS than first order in all five
+seeds. Based on the means, reductions are approximately 52% and 25%, respectively.
+This is descriptive repeatability evidence at one noise level and one nominal
+trajectory, not statistical significance or general noise robustness. Reused
+seed 1 is not counted as an extra independent observation; reused runtime is NaN.
+
+### Fixed-model mismatch check
+
+Experiments/Robustness/run_ekf_model_mismatch.m uses three retained LQI paths:
+nominal, mass -5% / magnetic coefficient +5%, and mass +5% / coefficient -5%.
+The latter two have no force disturbance. EKF mass/coefficient, Q/R/P0 and
+sample period remain nominal and fixed. All paths receive the same synthetic
+5-um noise sequence (seed 1). Actual parameters are metadata, not observer inputs.
+The nominal result is reused; the two uncertain cases were evaluated one per
+invocation, completing Results/Measurement/ekf_model_mismatch_v1/run_001.
+
+| Plant condition | EKF velocity RMS (mm/s) | First-order velocity RMS (mm/s) | EKF tail velocity bias (mm/s) |
+| --- | ---: | ---: | ---: |
+| Nominal | 0.443673 | 0.944771 | 0.011387 |
+| Mass low / coefficient high | 4.892041 | 1.007774 | 4.900738 |
+| Mass high / coefficient low | 5.440044 | 0.880881 | -5.410165 |
+
+All computational checks pass, but estimation accuracy deteriorates with model
+mismatch. Opposite signed tail biases and increased innovations support a
+systematic model-error interpretation rather than only random sensor noise.
+The current two-state, fixed-model EKF is not a validated robust replacement.
+The trajectories differ between actual plants, so nominal-to-uncertain changes
+are descriptive, not a pure decomposition of estimator model error.
+
+### Limited acceleration-diffusion screen
+
+Experiments/Robustness/run_ekf_q_screen.m tests only three predeclared diffusion
+values: q = 1e-4, 1e-3 and 1e-2 m^2/s^3. This scales Qd at fixed Ts; measurement
+R, nominal model, initial prior, recorded measurements and applied-current timing
+are unchanged. The three original-q results are reused; six new evaluations ran
+one per invocation. All nine comparisons and computational checks completed
+under Results/Measurement/ekf_q_screen_v1/run_001. No simulation was run.
+
+| Setting | Nominal velocity RMS (mm/s) | Low-mass velocity RMS (mm/s) | High-mass velocity RMS (mm/s) | Worst absolute tail velocity bias (mm/s) |
+| --- | ---: | ---: | ---: | ---: |
+| Original q | 0.443673 | 4.892041 | 5.440044 | 5.410165 |
+| q x10 | 0.941651 | 2.706854 | 2.979075 | 2.814567 |
+| q x100 | 2.104979 | 2.461193 | 2.543685 | 1.423817 |
+
+Increasing q reduces mismatch bias at the cost of larger nominal noise error.
+No screened setting beats the first-order velocity RMS in all three conditions.
+Mean NIS is retained as a descriptive diagnostic; proximity to one alone does
+not certify estimator consistency, robustness or accurate velocity reconstruction.
+
+The user executed the pilot, plotter, seed check, mismatch check and q screen.
+Those orchestration/plotting files passed Code Analyzer with no findings.
+Retained data checks use bounded files and linear-size arrays; recursive EKF
+covariances are 2-by-2. No pairwise timestamp matrices were introduced. Original
+traces, frozen controller parameters and the EKF default q were not replaced.
+
+### Research context and decision boundary
+
+Related literature confirms that Kalman-based velocity estimation and its
+connection to sliding-mode control have precedent. One closely related example is
+Sim et al., "Simultaneous Estimation of Velocity and Mass Using an Augmented
+Extended Kalman Filter for Sliding Mode Control of Precision Magnetic Levitation
+Systems," IEEE Access 13 (2025), 209205-209216,
+DOI: https://doi.org/10.1109/ACCESS.2025.3641913.
+Its full text was reviewed at
+https://www.researchgate.net/publication/398515107_Simultaneous_Estimation_of_Velocity_and_Mass_Using_an_Augmented_Extended_Kalman_Filter_for_Sliding_Mode_Control_of_Precision_Magnetic_Levitation_Systems.
+It estimates mass as an additional state and includes closed-loop simulation and
+hardware experiments; its force model differs from this project's plant.
+Its results and parameters cannot be transferred as validation of our EKF.
+
+The finite q screen is complete. Further blind q sweeps are deferred, and no
+candidate is selected automatically. The original default remains unchanged.
+The user requested recording the evidence and discussing options before deciding
+the next development step. Augmented disturbance/mass estimation, alternate
+observer designs and closed-loop integration are possibilities for discussion,
+not approved or implemented next steps.
+
+The documented conclusions are: nominal noisy estimation improved in this
+five-seed replay; fixed-model parameter mismatch exposed substantial bias;
+increasing q trades bias reduction against noise sensitivity. EKF has not been
+connected to any controller, so neither the earlier SMC/AFSMC measurement-solver
+refinement failures nor noisy closed-loop performance are resolved by these tests.
+GUI completion, final report and defense preparation remain active priorities.
+Retained MAT files stay local for reproducibility; source, comparison/check CSVs
+and selected figures can be committed. No new completion-percentage estimate is
+assigned from these estimator screens alone.
