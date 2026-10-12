@@ -1,0 +1,3 @@
+CaseID,FiniteEstimates,PositiveCovarianceDiagonal,FiniteInnovations,AllEstimatesInsideOperatingGap,EKFRuntime_s,MaxSampledCurrentChange_A,MeanNIS_after50ms
+zero_noise,1,1,1,1,0.456893708,0.0849949321627886,4.2575602050435e-05
+noise_5um,1,1,1,1,0.512726917,0.0849949321627886,0.961270139848626
