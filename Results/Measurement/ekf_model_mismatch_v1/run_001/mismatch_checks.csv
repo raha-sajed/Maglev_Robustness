@@ -1,0 +1,4 @@
+CaseID,FiniteEstimates,PositiveCovarianceDiagonal,FiniteInnovations,AllEstimatesInsideOperatingGap,MeanNIS_after50ms,EKFRuntime_s,ReusedFromPilot
+nominal,1,1,1,1,0.961270139848626,NaN,1
+mass_low_k_high,1,1,1,1,9.67308606268592,0.385540875,0
+mass_high_k_low,1,1,1,1,11.5916870209714,0.345328041,0
