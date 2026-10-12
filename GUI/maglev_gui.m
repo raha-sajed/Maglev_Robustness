@@ -157,14 +157,22 @@ if strcmp(action,'open'),fig.Visible='on';end
     end
     function refresh_results(varargin)
         if state.busy,return;end
+        previous=state.file;
         state.registry=discover_results(root);
         if isempty(state.registry)
             dataset.Items={'No results'};dataset.ItemsData=1;dataset.Value=1;
             state.records=table();metrics.Data=table();reset_axes();return;
         end
         dataset.Items={state.registry.label};dataset.ItemsData=1:numel(state.registry);
-        preferred=find(contains(string({state.registry.label}), ...
-            'Disturbance/nominal_force_v1/run_001'),1);
+        preferred=find(strcmp({state.registry.file},previous),1);
+        if isempty(preferred)
+            preferred=find(contains(string({state.registry.label}), ...
+                'Combined/ideal_feedback_pilot_v1/run_001'),1);
+        end
+        if isempty(preferred)
+            preferred=find(contains(string({state.registry.label}), ...
+                'Disturbance/nominal_force_v1/run_001'),1);
+        end
         if isempty(preferred),preferred=1;end
         dataset.Value=preferred;dataset_changed();
     end
@@ -172,6 +180,7 @@ if strcmp(action,'open'),fig.Visible='on';end
         assert(~state.busy,'Wait for the active case.');
         data=read_records(file);
         state.records=data;state.file=file;state.folder=fileparts(file);
+        dataset.Tooltip=relative_path(file,root);
         controller.Value='All';
         values=unique(case_keys(data),'stable');
         scenario.Items=cellstr(values);scenario.Value=char(values(1));
@@ -188,11 +197,14 @@ if strcmp(action,'open'),fig.Visible='on';end
     function filter_changed(varargin)
         if state.busy || isempty(state.records),return;end
         keys=case_keys(state.records);keep=keys==string(scenario.Value);
+        scenario.Tooltip=scenario.Value;
         if ~strcmp(controller.Value,'All')
             keep=keep & upper(string(state.records.Controller))==string(controller.Value);
         end
         state.selected=find(keep);metrics.Data=display_records(state.records(keep,:));
         metrics.ColumnName=metric_labels(metrics.Data.Properties.VariableNames);
+        metrics.Tooltip=['Original recorded values; scroll horizontally for additional metrics. ', ...
+            'NaN means unavailable or not applicable. Recovery is measured after pulse end.'];
         plot_records();
     end
     function row_selected(~,event)
@@ -237,8 +249,8 @@ if strcmp(action,'open'),fig.Visible='on';end
         state.plotted=loaded>0;
         prepare_replay();
         relative=relative_path(state.file,root);
-        info.Text=sprintf('%s\nFeedback: %s | Original recorded metrics; plots may be reduced for display.', ...
-            relative,strjoin(cellstr(unique(notes,'stable')),'; '));
+        info.Text=sprintf('%s\nCase: %s | Feedback: %s\nRecorded metrics; display curves may be reduced.', ...
+            relative,char(scenario.Value),strjoin(cellstr(unique(notes,'stable')),'; '));
         status.Text=sprintf('Saved results | %d trace(s) displayed | %d unavailable | %s', ...
             loaded,missing,char(scenario.Value));
     end
@@ -456,10 +468,20 @@ end
 end
 
 function display=display_records(records)
-fields={'Controller','ScenarioID','SettingID','SolverSetting','FeedbackMode', ...
-    'AdaptationMode','Status','CommonGatePass','DiagnosticPass', ...
-    'RMSE_mm','SteadyError_mm','TailRMSE_mm','TailPeakAbsError_mm', ...
-    'MaxCurrent_A','MinCurrent_A','RawCurrentFeasible','FailureReason'};
+% Present equivalent saved metric names consistently, without recomputation.
+aliases={'TailRMSError_mm','TailRMSE_mm';'TailMaxError_mm','TailPeakAbsError_mm'};
+for k=1:size(aliases,1)
+    source=aliases{k,1};target=aliases{k,2};
+    if ismember(source,records.Properties.VariableNames) && ...
+            ~ismember(target,records.Properties.VariableNames)
+        records.(target)=records.(source);
+    end
+end
+% The selected scenario/setting is shown above the plots, not repeated per row.
+fields={'Controller','Status','Accepted','CommonGatePass','DiagnosticPass', ...
+    'RMSE_mm','PostDisturbancePeakError_mm','RecoveryTime_s', ...
+    'TailRMSE_mm','TailPeakAbsError_mm','SteadyError_mm','PostDisturbanceRMSE_mm', ...
+    'MaxCurrent_A','MinCurrent_A','SaturationDuration_s','RawCurrentFeasible','FailureReason'};
 keep=fields(ismember(fields,records.Properties.VariableNames));display=records(:,keep);
 end
 
@@ -655,6 +677,21 @@ for k=1:numel(registry)
     data=read_records(registry(k).file);keys=case_keys(data);
     assert(numel(keys)==height(data));display_records(data);
 end
+% Combined pilot must expose acceptance, pulse response and original tail values.
+combined=fullfile(root,'Results','Combined','ideal_feedback_pilot_v1','run_001','all_results.csv');
+if isfile(combined)
+    original=read_records(combined);shown=display_records(original);
+    required={'Accepted','PostDisturbancePeakError_mm','RecoveryTime_s', ...
+        'TailRMSE_mm','TailPeakAbsError_mm','SaturationDuration_s'};
+    assert(all(ismember(required,shown.Properties.VariableNames)), ...
+        'Combined pilot display is missing required recorded metrics.');
+    assert(isequaln(shown.TailRMSE_mm,original.TailRMSError_mm) && ...
+        isequaln(shown.TailPeakAbsError_mm,original.TailMaxError_mm), ...
+        'Displayed tail metrics must equal their recorded values.');
+    assert(isequaln(shown.Accepted,original.Accepted) && ...
+        isequaln(shown.RecoveryTime_s,original.RecoveryTime_s) && ...
+        isequaln(shown.PostDisturbancePeakError_mm,original.PostDisturbancePeakError_mm));
+end
 file=fullfile(root,'Results','Disturbance','nominal_force_v1','run_001','all_results.csv');
 data=read_records(file);
 for controller={'PID','LQI','SMC','AFSMC'}
@@ -702,9 +739,13 @@ map=struct('Controller','Controller','ScenarioID','Scenario', ...
     'SettingID','Measurement setting','SolverSetting','Solver setting', ...
     'FeedbackMode','Feedback mode','AdaptationMode','Adaptation', ...
     'Status','Run status','CommonGatePass','Operating gates', ...
+    'Accepted','Recorded acceptance', ...
     'DiagnosticPass','Diagnostics','RMSE_mm','Tracking RMS (mm)', ...
     'SteadyError_mm','Final mean error (mm)','TailRMSE_mm','Tail RMS (mm)', ...
     'TailPeakAbsError_mm','Tail peak error (mm)','MaxCurrent_A','Max current (A)', ...
+    'PostDisturbancePeakError_mm','Post-start peak error (mm)', ...
+    'PostDisturbanceRMSE_mm','Post-start RMS (mm)','RecoveryTime_s','Recovery delay (s)', ...
+    'SaturationDuration_s','Saturation duration (s)', ...
     'MinCurrent_A','Min current (A)','RawCurrentFeasible','Raw command feasible', ...
     'FailureReason','Recorded failure');
 for k=1:numel(names)
