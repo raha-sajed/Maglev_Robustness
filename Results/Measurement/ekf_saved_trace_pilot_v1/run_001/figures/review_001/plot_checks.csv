@@ -1,0 +1,7 @@
+CaseID,Estimator,Pass,MaxMetricDifference
+zero_noise,EKF,1,3.5527136788005e-15
+zero_noise,first_order,1,1.77635683940025e-15
+zero_noise,backward_difference,1,1.33226762955019e-15
+noise_5um,EKF,1,4.44089209850063e-15
+noise_5um,first_order,1,1.4210854715202e-14
+noise_5um,backward_difference,1,3.5527136788005e-14
