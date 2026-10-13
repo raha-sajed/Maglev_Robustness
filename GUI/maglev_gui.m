@@ -166,12 +166,12 @@ if strcmp(action,'open'),fig.Visible='on';end
         dataset.Items={state.registry.label};dataset.ItemsData=1:numel(state.registry);
         preferred=find(strcmp({state.registry.file},previous),1);
         if isempty(preferred)
-            preferred=find(contains(string({state.registry.label}), ...
-                'Combined/ideal_feedback_pilot_v1/run_001'),1);
+            preferred=find(contains(string({state.registry.file}), ...
+                fullfile('Combined','ideal_feedback_pilot_v1','run_001')),1);
         end
         if isempty(preferred)
-            preferred=find(contains(string({state.registry.label}), ...
-                'Disturbance/nominal_force_v1/run_001'),1);
+            preferred=find(contains(string({state.registry.file}), ...
+                fullfile('Disturbance','nominal_force_v1','run_001')),1);
         end
         if isempty(preferred),preferred=1;end
         dataset.Value=preferred;dataset_changed();
@@ -249,8 +249,9 @@ if strcmp(action,'open'),fig.Visible='on';end
         state.plotted=loaded>0;
         prepare_replay();
         relative=relative_path(state.file,root);
+        info.Tooltip=relative;
         info.Text=sprintf('%s\nCase: %s | Feedback: %s\nRecorded metrics; display curves may be reduced.', ...
-            relative,char(scenario.Value),strjoin(cellstr(unique(notes,'stable')),'; '));
+            experiment_label(relative),char(scenario.Value),strjoin(cellstr(unique(notes,'stable')),'; '));
         status.Text=sprintf('Saved results | %d trace(s) displayed | %d unavailable | %s', ...
             loaded,missing,char(scenario.Value));
     end
@@ -440,13 +441,79 @@ for k=1:numel(files)
     if ~ismember(files(k).name,allowed),continue;end
     file=fullfile(files(k).folder,files(k).name);relative=relative_path(file,root);
     if contains(['/',relative,'/'],'/archive/'),continue;end
-    registry(end+1)=struct('file',file,'label',relative); %#ok<AGROW>
+    registry(end+1)=struct('file',file,'label',experiment_label(relative)); %#ok<AGROW>
 end
 if isfile(extra)
-    registry(end+1)=struct('file',extra,'label','Parameter uncertainty / retained campaign');
+    registry(end+1)=struct('file',extra,'label','Parameter uncertainty | retained results');
 end
 if ~isempty(registry)
     [~,order]=sort(string({registry.label}));registry=registry(order);
+end
+end
+
+function label=experiment_label(relative)
+% Labels describe experiments; routing continues to use the actual CSV path.
+parts=strsplit(strrep(char(relative),'\','/'),'/');
+if numel(parts)<4 || ~strcmp(parts{1},'Results')
+    label='Parameter uncertainty | retained results';return;
+end
+category=parts{2};campaign=parts{3};tablefile=parts{end};
+switch campaign
+    case 'ideal_feedback_pilot_v1'
+        label='Combined robustness | ideal feedback';
+    case 'nominal_force_v1'
+        label='Force disturbance tests | ideal feedback';
+    case 'solver_sensitivity_v1'
+        if strcmp(category,'Disturbance')
+            label='Force tests | solver sensitivity';
+        else
+            label='Measurement solver sensitivity';
+        end
+    case 'path_sensitivity_v1'
+        label='Measurement path sensitivity';
+    case 'solver_diagnosis_v1'
+        label='Measurement solver diagnosis';
+    case 'velocity_isolation_v1'
+        label='Velocity feedback isolation';
+    case 'smc_continuous_estimator_v1'
+        label='SMC | continuous-output estimator';
+    case 'smc_estimated_state_v1'
+        label='SMC | estimated position and velocity';
+    case 'afsmc_adaptation_ablation_v1'
+        label='AFSMC | adaptation on/off';
+    case 'nominal_v1'
+        label='Nominal controller test | ideal feedback';
+    otherwise
+        token=regexp(campaign,'^(pid|lqi|smc|afsmc)_zero_noise_v\d+$','tokens','once');
+        if ~isempty(token)
+            if strcmp(tablefile,'ideal_metrics.csv')
+                label=[upper(token{1}),' | ideal feedback baseline'];
+            else
+                label=[upper(token{1}),' | sampled feedback, zero noise'];
+            end
+        else
+            label=[category,' | ',strrep(campaign,'_',' ')];
+        end
+end
+% Preserve version, run and nested settings so distinct datasets stay distinct.
+version=regexp(campaign,'_v(\d+)$','tokens','once');
+if ~isempty(version),label=[label,' | v',version{1}];end
+for n=4:numel(parts)-1
+    part=parts{n};run=regexp(part,'^run_(\d+)$','tokens','once');
+    omega=regexp(part,'^omega_(\d+)$','tokens','once');
+    if ~isempty(run)
+        detail=['Run ',run{1}];
+    elseif ~isempty(omega)
+        detail=['Bandwidth ',omega{1},' rad/s'];
+    else
+        switch part
+            case 'step_half',detail='Half solver step';
+            case 'step_quarter',detail='Quarter solver step';
+            case 'tight',detail='Tighter solver tolerances';
+            otherwise,detail=strrep(part,'_',' ');
+        end
+    end
+    label=[label,' | ',detail]; %#ok<AGROW>
 end
 end
 
@@ -672,8 +739,11 @@ end
 function report=check_adapters(root,registry)
 % Read-only checks: saved datasets, trace routing, units and catalog exclusions.
 assert(~isempty(registry),'No saved experiments discovered.');
+assert(numel(unique(string({registry.label})))==numel(registry), ...
+    'Experiment labels must identify datasets uniquely.');
 for k=1:numel(registry)
-    assert(~contains(registry(k).label,'/archive/'));
+    assert(~contains(relative_path(registry(k).file,root),'/archive/'));
+    assert(~contains(registry(k).label,'.csv'),'Experiment labels must hide CSV filenames.');
     data=read_records(registry(k).file);keys=case_keys(data);
     assert(numel(keys)==height(data));display_records(data);
 end
