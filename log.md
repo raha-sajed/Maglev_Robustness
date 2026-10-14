@@ -3366,3 +3366,33 @@ GUI completion, final report and defense preparation remain active priorities.
 Retained MAT files stay local for reproducibility; source, comparison/check CSVs
 and selected figures can be committed. No new completion-percentage estimate is
 assigned from these estimator screens alone.
+
+## 2026-10-14 - Readable saved-experiment names in the GUI
+
+GUI/maglev_gui.m now presents descriptive experiment names in the Saved experiment
+dropdown instead of CSV paths. Examples include Combined robustness, Force
+disturbance tests, Parameter uncertainty and Nominal controller test. Labels
+retain version/run identifiers and distinguish ideal-feedback baselines from
+sampled-feedback diagnostics. Nested solver settings and estimator bandwidths
+remain distinguishable. Unknown campaign names receive a readable fallback.
+
+The experiment heading above the response plots uses the same descriptive name.
+The original source path remains available in the dropdown and heading tooltips.
+Data routing and refresh selection continue to use actual file paths, so changing
+a display label does not change the selected dataset. The default combined-pilot
+selection was updated to match file paths rather than the former path labels.
+Scenario/setting identifiers, recorded metrics and retained CSV/MAT files were
+not changed. No simulation or estimator evaluation was performed.
+
+Independent catalog verification found 25 unique readable labels, including
+baseline/measurement pairs and nested solver/bandwidth datasets. Code Analyzer
+reported no findings for the naming change, and the final diff check passed.
+The existing adapter check now checks label uniqueness and archive exclusion
+against source paths. User confirmation of the updated dropdown appearance and
+selection behavior in MATLAB is still pending; no new screenshot was provided.
+
+Only GUI/maglev_gui.m was changed for this implementation. The suggested source
+commit title is `gui: clarify experiment names`. EKF scope and the decision to
+defer additional q sweeps remain as documented above. Remaining GUI work includes
+clear handling of unavailable/inapplicable metrics and distinguishing replay
+from new simulation execution, followed by defense report/demo preparation.
