@@ -1,0 +1,7 @@
+Check,Pass
+Sensor schedule and completion,1
+Zero-noise sensor identity,1
+Previous applied current identity,1
+EKF replay identity,1
+Controller estimated-state identity,1
+Finite estimates and positive covariance,1
