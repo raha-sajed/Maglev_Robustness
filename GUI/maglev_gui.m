@@ -61,11 +61,12 @@ tabs=uitabgroup(panelgrid);
 response=uitab(tabs,'Title','Response plots');
 planttab=uitab(tabs,'Title','Plant animation');
 estimatortab=uitab(tabs,'Title','Estimator comparison');
-eg=uigridlayout(estimatortab,[5 2]);
-eg.RowHeight={40,54,'1x','1x',140};eg.ColumnWidth={'1x','1x'};
+eg=uigridlayout(estimatortab,[6 2]);
+eg.RowHeight={40,54,24,'1x','1x',140};eg.ColumnWidth={'1x','1x'};
 etools=uigridlayout(eg,[1 4]);etools.Layout.Column=[1 2];
 etools.Padding=[0 0 0 0];etools.ColumnWidth={145,'1x',150,90};
-uilabel(etools,'Text','Offline LQI experiment');
+showraw=uicheckbox(etools,'Text','Show raw derivative','Value',false, ...
+    'ValueChangedFcn',@show_estimator);
 estimatorcase=uidropdown(etools,'Items',{'No saved cases'},'Enable','off', ...
     'ValueChangedFcn',@show_estimator);
 estimatorwindow=uidropdown(etools,'Items',{'Whole: 0-2 s','Start: 0-0.1 s','Tail: 1.5-2 s'}, ...
@@ -73,13 +74,22 @@ estimatorwindow=uidropdown(etools,'Items',{'Whole: 0-2 s','Start: 0-0.1 s','Tail
 uibutton(etools,'Text','Refresh','ButtonPushedFcn',@refresh_estimators);
 estimatorinfo=uilabel(eg,'Text','Open this tab to browse saved estimator comparisons.', ...
     'WordWrap','on');estimatorinfo.Layout.Row=2;estimatorinfo.Layout.Column=[1 2];
+ekey=uigridlayout(eg,[1 6]);ekey.Layout.Row=3;ekey.Layout.Column=[1 2];
+ekey.Padding=[0 0 0 0];ekey.ColumnWidth={65,85,65,135,160,'1x'};
+uilabel(ekey,'Text','-- True','FontColor',[0 0 0],'FontSize',10);
+uilabel(ekey,'Text','Measured','FontColor',[.45 .45 .45],'FontSize',10);
+uilabel(ekey,'Text','EKF','FontColor',colors(1,:),'FontSize',10);
+uilabel(ekey,'Text','Filtered derivative','FontColor',colors(2,:),'FontSize',10);
+rawkey=uilabel(ekey,'Text','Raw derivative: hidden','FontColor',colors(3,:),'FontSize',10);
+uilabel(ekey,'Text','Second-order (400 rad/s)','FontColor',colors(4,:),'FontSize',10);
 eaxes=gobjects(1,4);
 for en=1:4
-    eaxes(en)=uiaxes(eg);eaxes(en).Layout.Row=3+floor((en-1)/2);
+    eaxes(en)=uiaxes(eg);eaxes(en).Layout.Row=4+floor((en-1)/2);
+    eaxes(en).Toolbar.Visible='off';
     eaxes(en).Layout.Column=1+mod(en-1,2);
 end
 estimatormetrics=uitable(eg,'Data',table(),'ColumnEditable',false);
-estimatormetrics.Layout.Row=5;estimatormetrics.Layout.Column=[1 2];
+estimatormetrics.Layout.Row=6;estimatormetrics.Layout.Column=[1 2];
 estimatorfiles={};estimatorlabels={};estimatorloaded='';
 tabs.SelectionChangedFcn=@tab_changed;
 pg=uigridlayout(response,[3 2]);pg.RowHeight={56,'1x','1x'};pg.ColumnWidth={'1x','1x'};
@@ -186,8 +196,8 @@ if strcmp(action,'open'),fig.Visible='on';end
             limits=[0 2];if estimatorwindow.Value==1,limits=[0 .1];
             elseif estimatorwindow.Value==2,limits=[1.5 2];end
             titles={'Velocity estimates','Velocity estimation error', ...
-                'Position: measurement and state estimates','Position error'};
-            units={'Velocity (mm/s)','Error (mm/s)','Gap (mm)','Error (mm)'};
+                'Position','Position error'};
+            units={'Velocity (mm/s)','Error (mm/s)','Gap (mm)','Error (um)'};
             for n=1:4
                 cla(eaxes(n));hold(eaxes(n),'on');grid(eaxes(n),'on');
                 title(eaxes(n),titles{n});ylabel(eaxes(n),units{n});
@@ -197,18 +207,38 @@ if strcmp(action,'open'),fig.Visible='on';end
             plot(eaxes(3),t,1000*s.truth.position_m,'k--','DisplayName','True position');
             plot(eaxes(3),t,1000*s.measured_position_m,'Color',[.65 .65 .65], ...
                 'DisplayName','Measured position');
-            for n=1:4
+            active=[1 2 4];
+            rawkey.Text='Raw derivative: hidden';
+            if showraw.Value,active=1:4;rawkey.Text='Raw derivative: shown';end
+            for n=active
                 plot(eaxes(1),t,1000*velocities(:,n),'Color',colors(n,:),'DisplayName',names{n});
                 plot(eaxes(2),t,1000*(velocities(:,n)-s.truth.velocity_m_s), ...
                     'Color',colors(n,:),'DisplayName',names{n});
                 if n==1 || n==4
                     plot(eaxes(3),t,1000*positions(:,n),'Color',colors(n,:),'DisplayName',names{n});
                 end
-                label=names{n};if n==2 || n==3,label=sprintf('%s (measurement)',names{n});end
-                plot(eaxes(4),t,1000*(positions(:,n)-s.truth.position_m), ...
-                    'Color',colors(n,:),'DisplayName',label);
+                if n==1 || n==4
+                    plot(eaxes(4),t,1e6*(positions(:,n)-s.truth.position_m), ...
+                        'Color',colors(n,:),'DisplayName',names{n});
+                end
             end
-            for n=1:4,legend(eaxes(n),'show','Location','best');hold(eaxes(n),'off');end
+            % Both differentiators output the same measured position.
+            plot(eaxes(4),t,1e6*(s.measured_position_m-s.truth.position_m), ...
+                'Color',[.65 .65 .65],'DisplayName','Measured position');
+            for n=1:4
+                legend(eaxes(n),'off');hold(eaxes(n),'off');eaxes(n).Toolbar.Visible='off';
+                % Fit the vertical range to the visible time window only.
+                curves=findobj(eaxes(n),'Type','line');low=Inf;high=-Inf;
+                for curve=curves.'
+                    keep=curve.XData>=limits(1) & curve.XData<=limits(2) & isfinite(curve.YData);
+                    values=curve.YData(keep);if isempty(values),continue;end
+                    low=min(low,min(values));high=max(high,max(values));
+                end
+                if isfinite(low) && isfinite(high)
+                    margin=max(.08*(high-low),1e-6);ylim(eaxes(n),[low-margin high+margin]);
+                end
+            end
+            status.Text='Estimator comparison | offline saved data | all four methods remain in the table.';
             fields={'Estimator','PositionOutputKind','VelocityRMSE_mm_s', ...
                 'TailVelocityRMSE_mm_s','VelocityPeakError_mm_s','PositionRMSE_mm', ...
                 'TailVelocityBias_mm_s'};
@@ -219,7 +249,7 @@ if strcmp(action,'open'),fig.Visible='on';end
                 'Position RMS (mm)','Tail velocity bias (mm/s)'};
             estimatorinfo.Text=sprintf(['Offline saved-data comparison | LQI path | noise %.0f um | seed %d | m x%.2f, k x%.2f\n', ...
                 'Same measurements and times; EKF also uses nominal model and applied current. RMS: 0.001-2 s; tail: 1.5-2 s.\n', ...
-                'No closed-loop validation. Plot zoom does not change recorded metrics.'], ...
+                'No closed-loop validation. Raw derivative is optional in plots; all metrics remain in the table.'], ...
                 1e6*r.case.PositionNoiseStd_m,r.case.RandomSeed,r.case.MassScale,r.case.KScale);
             estimatorinfo.Tooltip=relative_path(file,root);
         catch exception
