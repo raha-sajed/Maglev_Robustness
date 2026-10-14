@@ -60,6 +60,28 @@ panelgrid=uigridlayout(plotpanel,[1 1]);panelgrid.Padding=[0 0 0 0];
 tabs=uitabgroup(panelgrid);
 response=uitab(tabs,'Title','Response plots');
 planttab=uitab(tabs,'Title','Plant animation');
+estimatortab=uitab(tabs,'Title','Estimator comparison');
+eg=uigridlayout(estimatortab,[5 2]);
+eg.RowHeight={40,54,'1x','1x',140};eg.ColumnWidth={'1x','1x'};
+etools=uigridlayout(eg,[1 4]);etools.Layout.Column=[1 2];
+etools.Padding=[0 0 0 0];etools.ColumnWidth={145,'1x',150,90};
+uilabel(etools,'Text','Offline LQI experiment');
+estimatorcase=uidropdown(etools,'Items',{'No saved cases'},'Enable','off', ...
+    'ValueChangedFcn',@show_estimator);
+estimatorwindow=uidropdown(etools,'Items',{'Whole: 0-2 s','Start: 0-0.1 s','Tail: 1.5-2 s'}, ...
+    'ItemsData',[0 1 2],'Value',0,'ValueChangedFcn',@show_estimator);
+uibutton(etools,'Text','Refresh','ButtonPushedFcn',@refresh_estimators);
+estimatorinfo=uilabel(eg,'Text','Open this tab to browse saved estimator comparisons.', ...
+    'WordWrap','on');estimatorinfo.Layout.Row=2;estimatorinfo.Layout.Column=[1 2];
+eaxes=gobjects(1,4);
+for en=1:4
+    eaxes(en)=uiaxes(eg);eaxes(en).Layout.Row=3+floor((en-1)/2);
+    eaxes(en).Layout.Column=1+mod(en-1,2);
+end
+estimatormetrics=uitable(eg,'Data',table(),'ColumnEditable',false);
+estimatormetrics.Layout.Row=5;estimatormetrics.Layout.Column=[1 2];
+estimatorfiles={};estimatorlabels={};estimatorloaded='';
+tabs.SelectionChangedFcn=@tab_changed;
 pg=uigridlayout(response,[3 2]);pg.RowHeight={56,'1x','1x'};pg.ColumnWidth={'1x','1x'};
 info=uilabel(pg,'Text','Select a saved experiment.','WordWrap','on','FontSize',12);
 info.Layout.Row=1;info.Layout.Column=[1 2];
@@ -124,9 +146,87 @@ if isprop(metrics,'ColumnSortable'),metrics.ColumnSortable=false;end
 status=uilabel(g,'Text','Ready | saved results only','FontColor',[0.28 0.34 0.42]);
 status.Layout.Row=4;status.Layout.Column=[1 2];
 app=struct('Figure',fig,'LoadDataset',@load_dataset,'ExportImage',@export_image, ...
-    'Refresh',@refresh_results,'Root',root);
+    'Refresh',@refresh_results,'Root',root,'RefreshEstimators',@refresh_estimators);
 refresh_results();
 if strcmp(action,'open'),fig.Visible='on';end
+
+
+    function tab_changed(~,~)
+        stop_replay();
+        offline=tabs.SelectedTab==estimatortab;
+        tablepanel.Visible=onoff(~offline);
+        if offline,plotpanel.Layout.Row=[2 3];else,plotpanel.Layout.Row=2;end
+        if offline && isempty(estimatorfiles),refresh_estimators();end
+    end
+    function refresh_estimators(varargin)
+        if state.busy,return;end
+        previous=estimatorloaded;
+        [estimatorfiles,estimatorlabels]=estimator_catalog(root);
+        if isempty(estimatorfiles)
+            estimatorcase.Items={'No saved cases'};estimatorcase.ItemsData=1;
+            estimatorcase.Value=1;estimatorcase.Enable='off';
+            estimatorinfo.Text='No shared estimator records found. Run run_estimator_comparison first.';
+            estimatormetrics.Data=table();for n=1:4,cla(eaxes(n));end
+            return;
+        end
+        estimatorcase.Items=estimatorlabels;estimatorcase.ItemsData=1:numel(estimatorfiles);
+        chosen=find(strcmp(estimatorfiles,previous),1);if isempty(chosen),chosen=1;end
+        estimatorcase.Value=chosen;estimatorcase.Enable='on';show_estimator();
+    end
+    function show_estimator(varargin)
+        if state.busy || isempty(estimatorfiles),return;end
+        try
+            file=estimatorfiles{estimatorcase.Value};r=read_estimator_record(file);
+            estimatorloaded=file;s=r.source;t=s.time_s;
+            names={'EKF','Filtered derivative','Backward difference','Second-order (400 rad/s)'};
+            positions=[s.ekf_estimate(:,1),s.measured_position_m, ...
+                s.measured_position_m,r.second_order_estimate(:,1)];
+            velocities=[s.ekf_estimate(:,2),s.first_order_velocity_m_s, ...
+                s.backward_difference_velocity_m_s,r.second_order_estimate(:,2)];
+            limits=[0 2];if estimatorwindow.Value==1,limits=[0 .1];
+            elseif estimatorwindow.Value==2,limits=[1.5 2];end
+            titles={'Velocity estimates','Velocity estimation error', ...
+                'Position: measurement and state estimates','Position error'};
+            units={'Velocity (mm/s)','Error (mm/s)','Gap (mm)','Error (mm)'};
+            for n=1:4
+                cla(eaxes(n));hold(eaxes(n),'on');grid(eaxes(n),'on');
+                title(eaxes(n),titles{n});ylabel(eaxes(n),units{n});
+                xlabel(eaxes(n),'Time (s)');xlim(eaxes(n),limits);
+            end
+            plot(eaxes(1),t,1000*s.truth.velocity_m_s,'k--','DisplayName','True velocity');
+            plot(eaxes(3),t,1000*s.truth.position_m,'k--','DisplayName','True position');
+            plot(eaxes(3),t,1000*s.measured_position_m,'Color',[.65 .65 .65], ...
+                'DisplayName','Measured position');
+            for n=1:4
+                plot(eaxes(1),t,1000*velocities(:,n),'Color',colors(n,:),'DisplayName',names{n});
+                plot(eaxes(2),t,1000*(velocities(:,n)-s.truth.velocity_m_s), ...
+                    'Color',colors(n,:),'DisplayName',names{n});
+                if n==1 || n==4
+                    plot(eaxes(3),t,1000*positions(:,n),'Color',colors(n,:),'DisplayName',names{n});
+                end
+                label=names{n};if n==2 || n==3,label=sprintf('%s (measurement)',names{n});end
+                plot(eaxes(4),t,1000*(positions(:,n)-s.truth.position_m), ...
+                    'Color',colors(n,:),'DisplayName',label);
+            end
+            for n=1:4,legend(eaxes(n),'show','Location','best');hold(eaxes(n),'off');end
+            fields={'Estimator','PositionOutputKind','VelocityRMSE_mm_s', ...
+                'TailVelocityRMSE_mm_s','VelocityPeakError_mm_s','PositionRMSE_mm', ...
+                'TailVelocityBias_mm_s'};
+            shown=r.comparison(:,fields);shown.Estimator=string(names(:));
+            estimatormetrics.Data=shown;
+            estimatormetrics.ColumnName={'Method','Position output','Velocity RMS (mm/s)', ...
+                'Tail velocity RMS (mm/s)','Peak velocity error (mm/s)', ...
+                'Position RMS (mm)','Tail velocity bias (mm/s)'};
+            estimatorinfo.Text=sprintf(['Offline saved-data comparison | LQI path | noise %.0f um | seed %d | m x%.2f, k x%.2f\n', ...
+                'Same measurements and times; EKF also uses nominal model and applied current. RMS: 0.001-2 s; tail: 1.5-2 s.\n', ...
+                'No closed-loop validation. Plot zoom does not change recorded metrics.'], ...
+                1e6*r.case.PositionNoiseStd_m,r.case.RandomSeed,r.case.MassScale,r.case.KScale);
+            estimatorinfo.Tooltip=relative_path(file,root);
+        catch exception
+            estimatormetrics.Data=table();for n=1:4,cla(eaxes(n));end
+            estimatorinfo.Text=['Unavailable estimator record: ',exception.message];fail(exception);
+        end
+    end
 
     function reset_axes()
         clear_replay();
@@ -429,6 +529,70 @@ end
 
 function value=onoff(condition)
 if condition,value='on';else,value='off';end
+end
+
+
+function [files,labels]=estimator_catalog(root)
+% Catalog only: read a small CSV; load a single bounded record on selection.
+files={};labels={};parent=fullfile(root,'Results','Measurement','estimator_comparison_v1');
+runs=dir(fullfile(parent,'run_*'));runs=runs([runs.isdir]);
+for n=numel(runs):-1:1
+    folder=fullfile(parent,runs(n).name);csv=fullfile(folder,'estimator_comparison.csv');
+    if ~isfile(csv),continue;end
+    info=dir(csv);assert(info.bytes<=1024^2,'Estimator catalog exceeds 1 MiB.');
+    rows=readtable(csv,'TextType','string');ids=unique(rows.CaseID,'stable');
+    for k=1:numel(ids)
+        candidates=dir(fullfile(folder,'case_*.mat'));
+        % Case order matches the frozen eight-case plan, including partial runs.
+        planids=["nominal_zero_noise";compose("nominal_noise_5um_seed_%03d",(1:5).'); ...
+            "mass_low_k_high_noise_5um";"mass_high_k_low_noise_5um"];
+        index=find(planids==ids(k));assert(isscalar(index),'Unknown shared estimator case.');
+        file=fullfile(folder,sprintf('case_%03d.mat',index));
+        if isempty(candidates) || ~isfile(file),continue;end
+        row=rows(find(rows.CaseID==ids(k),1),:);
+        if index==1,label='Nominal | no noise';
+        elseif index<=6,label=sprintf('Nominal | 5 um noise | seed %d',row.RandomSeed);
+        elseif index==7,label='Mass -5%, coefficient +5% | 5 um noise | seed 1';
+        else,label='Mass +5%, coefficient -5% | 5 um noise | seed 1';
+        end
+        files{end+1}=file;labels{end+1}=[label,' | ',runs(n).name]; %#ok<AGROW>
+    end
+end
+end
+
+function r=read_estimator_record(file)
+info=dir(file);assert(~isempty(info) && info.bytes<=8*1024^2,'Missing or oversized estimator record.');
+meta=whos('-file',file);assert(sum([meta.bytes])<=32*1024^2 && ismember('record',{meta.name}), ...
+    'Invalid estimator payload.');
+data=load(file,'record');r=data.record;
+assert(strcmp(r.schema,'shared-estimator-record-v1') && ...
+    r.checks.FiniteSecondOrderStates && r.checks.ReferenceMetricsMatch);
+s=r.source;t=s.time_s;assert(isequal(size(t),[2001 1]) && all(isfinite(t)) && ...
+    all(abs(diff(t)-.001)<1e-12) && abs(t(1))<1e-12 && abs(t(end)-2)<1e-12);
+for value={s.measured_position_m,s.truth.position_m,s.truth.velocity_m_s,s.first_order_velocity_m_s}
+    assert(isequal(size(value{1}),size(t)) && all(isfinite(value{1})));
+end
+assert(isequal(size(s.ekf_estimate),[2001 2]) && all(isfinite(s.ekf_estimate(:))) && ...
+    isequal(size(r.second_order_estimate),[2001 2]) && all(isfinite(r.second_order_estimate(:))));
+assert(isequal(size(s.backward_difference_velocity_m_s),size(t)) && ...
+    all(isfinite(s.backward_difference_velocity_m_s(2:end))));
+assert(height(r.comparison)==4 && isequal(string(r.comparison.Estimator), ...
+    ["EKF";"first_order";"backward_difference";"second_order_400"]));
+assert(all(string(r.comparison.CaseID)==string(r.case.CaseID)));
+assert(isequal(string(r.comparison.PositionOutputKind), ...
+    ["state_estimate";"measurement";"measurement";"state_estimate"]));
+velocities=[s.ekf_estimate(:,2),s.first_order_velocity_m_s, ...
+    s.backward_difference_velocity_m_s,r.second_order_estimate(:,2)];
+for n=1:4
+    error=velocities(:,n)-s.truth.velocity_m_s;
+    masks={t>=.001,t>=1.5};fields={'VelocityRMSE_mm_s','TailVelocityRMSE_mm_s'};
+    for k=1:2
+        keep=masks{k};value=1000*sqrt(trapz(t(keep),error(keep).^2)/(t(find(keep,1,'last'))-t(find(keep,1))));
+        saved=r.comparison.(fields{k})(n);
+        assert(isfinite(saved) && abs(value-saved)<=1e-10*max(1,abs(saved)), ...
+            'Estimator curve and recorded velocity metric differ.');
+    end
+end
 end
 
 function registry=discover_results(root)
@@ -786,7 +950,10 @@ frame=replay_frame(synthetic,-1);
 assert(frame.time==0 && frame.gap_mm==9 && frame.current_A==.1);
 frame=replay_frame(synthetic,10);
 assert(frame.time==5 && frame.gap_mm==7 && frame.current_A==.5);
-report=struct('pass',true,'dataset_count',numel(registry),'simulations_run',0);
+[estimatorfiles,~]=estimator_catalog(root);
+for k=1:numel(estimatorfiles),read_estimator_record(estimatorfiles{k});end
+report=struct('pass',true,'dataset_count',numel(registry), ...
+    'estimator_case_count',numel(estimatorfiles),'simulations_run',0,'estimator_runs',0);
 disp(report);
 end
 
