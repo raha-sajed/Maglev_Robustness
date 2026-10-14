@@ -1,0 +1,9 @@
+CaseID,FiniteSecondOrderStates,ReferenceMetricsMatch,MaxReferenceMetricDifference,SecondOrderRuntime_s
+nominal_zero_noise,1,1,0,0.006514417
+nominal_noise_5um_seed_001,1,1,0,0.004511083
+nominal_noise_5um_seed_002,1,1,0,0.013104333
+nominal_noise_5um_seed_003,1,1,0,0.00402525
+nominal_noise_5um_seed_004,1,1,0,0.002617667
+nominal_noise_5um_seed_005,1,1,0,0.001520834
+mass_low_k_high_noise_5um,1,1,0,0.001619834
+mass_high_k_low_noise_5um,1,1,0,0.001504625
