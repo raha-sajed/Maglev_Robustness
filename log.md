@@ -3396,3 +3396,254 @@ commit title is `gui: clarify experiment names`. EKF scope and the decision to
 defer additional q sweeps remain as documented above. Remaining GUI work includes
 clear handling of unavailable/inapplicable metrics and distinguishing replay
 from new simulation execution, followed by defense report/demo preparation.
+
+## 2026-10-15 - Shared estimator comparison and first SMC/EKF closed-loop pilots
+
+### Shared offline comparison completed and displayed
+
+`run_estimator_comparison.m` completed all eight retained-data cases in
+`Results/Measurement/estimator_comparison_v1/run_001`: nominal zero noise,
+five nominal 5-um noise seeds, and two opposite +/-5% mass/coefficient mismatch
+paths with seed 1. Existing EKF, first-order filtered derivative and backward
+finite-difference results were reused and rechecked; the existing second-order
+estimator was evaluated on identical measurements/times with omega fixed at
+400 rad/s. It uses exact previous-held-measurement state propagation. No new
+plant simulation was performed for this comparison.
+
+For the five nominal noisy seeds, mean whole-path velocity RMS errors were
+approximately 0.4424 mm/s (EKF), 0.9248 (first-order), 7.0582 (backward difference)
+and 0.8806 (second-order). Corresponding mean tail errors were approximately
+0.3775, 0.5025, 6.9520 and 0.6005 mm/s. EKF was best in these nominal samples.
+At the two mismatched plants, fixed-model EKF errors were 4.8920 and 5.4400 mm/s,
+compared with second-order errors of 0.95333 and 0.85912 mm/s. These are limited
+saved-LQI-path estimation results, not a universal ranking or control certificate.
+
+The GUI now has an independent Estimator comparison tab with eight readable case
+choices, whole/start/tail views, true/estimated velocity, velocity error,
+true/measured/estimated position and position error. Measured-position outputs
+are explicitly distinguished from position state estimates. Raw differentiation
+is optional in the plots and always retained in the metric table. A shared color
+key replaces overlaid legends; duplicate measured-position errors were removed,
+position errors use micrometers, and vertical limits follow the selected time
+window. The user's second screenshot confirmed improved readability. Changing
+plot visibility/window does not change recorded scores or run an estimator.
+
+### Nominal SMC with EKF feedback: zero noise and one noisy seed
+
+The user subsequently authorized closed-loop integration. This supersedes the
+older log statement that EKF had not been connected to a controller.
+`run_smc_ekf_sanity.m` uses a temporary copy of the frozen SMC model. Both
+controller state inputs are EKF posteriors at 1-ms sensor hits. Applied bounded
+current is held across each interval; a Unit Delay supplies the previous interval
+current to EKF. The Level-2 MATLAB block stores its state per instance using
+DWork. No true velocity is supplied to EKF. Original EKF Q, R, P0 and controller
+parameters remain unchanged, including nonzero assumed R in the zero-noise case.
+The frozen ideal baseline is reused, not simulated again. Differences from that
+continuous ideal baseline include sampling and the current hold, not just EKF.
+
+The first attempt failed before simulation because block parameters were resolved
+before SimulationInput variables were applied. Settings are now populated in the
+temporary model workspace before constructing the observer block. The successful
+zero-noise result is retained in
+`Results/Measurement/smc_ekf_sanity_v1/run_002`:
+
+- Completed; CommonGatePass, DiagnosticPass and Accepted all true.
+- Whole tracking RMSE: 0.1028767362 mm.
+- Tail tracking RMSE (1.8-2 s): 0.0004802744 mm (0.4803 um).
+- Raw current feasible; maximum applied current 0.3945219584 A; no saturation.
+- Position estimation RMSE: 2.84530495e-10 mm.
+- Velocity estimation RMSE: 1.94010671e-7 mm/s; peak 1.38234860e-6 mm/s.
+- All six timing, sensor, previous-current, replay, controller-state and covariance
+  checks passed. Extremely small estimation errors are specific to exact nominal
+  model matching and zero measurement noise.
+
+A single nominal noisy case then used independent precomputed Gaussian samples:
+5 um standard deviation, seed 1, mt19937ar, 2001 samples at 1 ms. The global random
+stream is preserved and no random draws occur during solver evaluation. Noise
+samples are held, with interpolation disabled. The first noisy attempt failed at
+block configuration because default extrapolation is incompatible with disabled
+interpolation; the block now explicitly holds its final data value.
+
+The successful noisy result is retained in
+`Results/Measurement/smc_ekf_noise_pilot_v1/run_002`:
+
+- Completed; CommonGatePass, DiagnosticPass and Accepted all true.
+- Whole tracking RMSE: 0.1027746677 mm.
+- Tail tracking RMSE (1.8-2 s): 0.0037488250 mm (3.7488 um).
+- Tail tracking peak: 0.0083423701 mm; maximum applied current 0.3980892031 A.
+- Raw current feasible; no saturation.
+- Position estimation RMSE: 0.0025787425 mm.
+- Velocity estimation RMSE: 0.4159515760 mm/s; peak 6.1022149305 mm/s.
+- All seven diagnostics passed, including exact saved-noise identity, previous
+  applied-current identity and agreement with EKF recomputation from retained logs.
+
+The small whole-path tracking RMSE decrease is not evidence that noise improves
+control. Noise increased tail tracking error. These two cases demonstrate
+acceptable behavior under declared common gates in the nominal pilots only.
+No noisy multi-seed closed-loop campaign, mismatch validation or solver-refinement
+certificate is claimed. Failed preparation folders were retained; no successful
+trace or original metric CSV was overwritten. Inputs, traces, reports, diagnostics,
+estimation metrics and the zero/noise comparison are already saved by the runner.
+
+### GUI integration of the retained closed-loop results
+
+`GUI/maglev_gui.m` now labels the two saved families as SMC + EKF, closed loop,
+zero noise or 5-um noise/seed 1. The scenario selector and feedback heading identify
+EKF state feedback explicitly. Position and velocity plots overlay the held EKF
+estimates using dashed blue curves against the true SMC plant state. Tracking
+error and applied-current plots continue to use true plant/applied-current data;
+the animation continues to replay the true ball gap.
+
+The table imports position/velocity estimation scores from each run's separate
+`estimation_metrics.csv`, while preserving recorded control metrics. Display
+labels distinguish tracking RMS from estimation RMS. The independent offline
+Estimator comparison tab remains a comparison of saved LQI paths, not these
+closed-loop runs. Adapter checks now include both successful closed-loop traces,
+feedback identity, score routing and the two-second duration. No simulation or
+estimator rerun is needed for viewing these records. Code Analyzer reported no findings, and static checks verified both metric tables
+and local trace availability. MATLAB adapter execution and visual confirmation
+of this closed-loop GUI addition remain pending.
+
+## 2026-10-29 - Evidence-based status reconciliation after GUI learning and LiveLab work
+
+This entry was written on 29 October from the conversation and files currently
+present in the project. It records later work missing from the 15 October entry.
+Historical entries remain historical: later evidence supersedes their pending
+status where explicitly stated below. No new MATLAB simulation, performance
+benchmark or GUI execution was performed during this log update.
+
+### Learning goals and supervisor feedback (user-reported)
+
+The user reported that the supervisor wanted online experimentation rather than
+only presentation of saved results, and stronger understanding of the project's
+model and control theory. The intended interface allows a new calculation with
+chosen controller/noise settings and a force intervention during the run. Live
+calculation and live display are distinct from guaranteed hard real-time or
+hardware operation. Stored experiment outputs need not be inputs to a new
+experiment; source models and frozen controller parameter files are still needed.
+The supervisor's requirements are recorded as the user's account, not an
+independent approval of the current implementation or defense readiness.
+
+### App Designer learning prototype: confirmed scope
+
+The user created `GUI/maglev_live_app.mlapp` manually. Screenshots and pasted code
+confirmed `PositionAxes`, `StartButton`, `StopButton`, the private StopRequested
+flag and button callbacks. The user confirmed progressive sine-wave plotting,
+Stop interruption and restart from an empty plot. An external function,
+`GUI/maglev_demo_signal.m`, returns sin(2*pi*t); the user confirmed that calling
+this function from the app worked.
+
+The saved MLAPP source was inspected read-only during this update. Its loop
+still uses 0:0.02:10, with at most 501 animated-line points, drawnow limitrate
+and pause(0.02). It calls the external demo function. It is a teaching prototype,
+not a Maglev simulation. Its time variable is not a hard real-time guarantee.
+The later Numeric Edit Field / DurationField exercise was proposed but has no
+completion confirmation in this conversation; DurationField is absent from the
+currently saved app source. Do not describe configurable duration in that app
+as completed. App Designer/runtime-window confusion was resolved in the
+conversation; this is not evidence of a controller or solver failure.
+
+### Separate LiveLab implementation found in the project
+
+A separate programmatic live laboratory exists under `GUI/LiveLab`, with its own
+README dated 26 October and committed source files. This is separate from both
+the teaching MLAPP and the older saved-results dashboard. Files inspected include
+`maglev_live_lab.m`, `MaglevLiveSession.m`, `maglev_live_build.m`,
+`maglev_live_bridge.m`, the check helpers and provenance/reproduction helpers.
+
+The source and README describe new calculation on a temporary copy of an existing
+SLX model, live sample callbacks and plotting, pause/resume, stop/reset with
+partial-result retention, and a force-pulse request. The available paths are
+SMC+EKF, PID with its existing derivative filter, and LQI with a filtered
+velocity estimate. AFSMC is unavailable in this LiveLab version. Supported UI
+noise choices are 0 and 5 um (seed 1); durations are 2 or 5 s. Availability of
+SMC reference choices is gated by retained checks. The documented SMC nominal
+reference checks are at 7, 8 and 9 mm; PID/LQI reference scope is 8 mm.
+These choices do not establish validation of every possible combination.
+
+The force command is a positive 0.01962-N pulse lasting 0.2 s, scheduled at the
+next sensor hit after the request. The code keeps the true plant trajectory,
+measurement noise and estimated feedback distinct. The model remains a nominal
+current-input mechanical model; no coil-voltage dynamics were added by LiveLab.
+
+### Stored LiveLab verification inspected on 29 October
+
+Evidence folder: `Results/GUI_LiveLab/verification_20261026`.
+Eleven `result_*.json` reports were read: baseline_smc, noise_force, baseline_pid,
+baseline_lqi, stop, reference7, reference9, pacing, ui_lifecycle, refine and ui.
+Each retained report contains pass=true and an empty error field. For each report
+with an output folder, a corresponding local status.json exists under the
+verification folder or `Results/GUI_LiveLab/v1`; some JSON output paths retain
+an earlier external working directory and are not the current local path.
+
+The installed-file hashes in preservation.json match all ten current LiveLab
+source/documentation files listed there. That preservation report also records
+827 original files checked with no changed/missing originals at its own creation
+time; this update did not repeat that entire original-file preservation audit.
+The retained JSON reports, not fresh execution today, are the basis for these
+recorded observations:
+
+- SMC zero-noise baseline matched the retained sampled-feedback baseline exactly.
+  PID/LQI maximum gap differences were approximately 8.19e-12 and 3.60e-13 m.
+- The SMC noise/force case completed with 2001 samples. Reported measurement-noise
+  identity error was 8.67e-19 m; EKF position/velocity replay differences were
+  zero. The recorded pulse began at 0.501 s with amplitude 0.01962 N.
+- The stop case retained 302 samples through 0.301 s with status stopped.
+- SMC nominal zero-noise 7-mm and 9-mm reference cases passed their defined checks.
+- The pacing case completed 5 s with 5001 samples and about 6.00 s reported run
+  wall time. This is an observed test, not a real-time guarantee.
+- The refine case reports maximum gap difference 1.23e-16 m against the retained
+  baseline for that particular nominal test. It does not resolve the earlier
+  measured AFSMC/SMC path-refinement failures generally.
+- The UI lifecycle report records pause at 0.2 s, reset_stopped status and a
+  maximum timer gap of about 0.115 s. The helper drives UI callbacks with a timer;
+  manual-click behavior on a defense setup remains a separate demonstration.
+- The ui report records construction of both interfaces and successful old-GUI
+  adapter checks: 27 datasets, eight offline estimator cases and two closed-loop
+  EKF cases, with no new simulations or estimator runs by that adapter check.
+  This supersedes the old GUI adapter-pending statement in the 15 October entry.
+
+The README additionally reports nine lightweight lifecycle/noise checks as
+successful. Their implementation was inspected, but this update did not execute
+them or independently decode a stored unit-test MAT report. End-to-end use of
+the reproduction helper and a deliberate physical gap-exit safety-stop test
+remain unverified according to the README. No new acceptance result is assigned
+to those unperformed checks.
+
+### Model scope, AFSMC understanding and literature discussion
+
+The user raised concern about omitting coil dynamics. The present analysis uses
+position and velocity with directly applied current. A sufficiently fast current
+loop is a possible physical justification, not an implemented/validated component
+of this model. Electrical dynamics, voltage constraints and current-loop tracking
+performance have not been established here. Existing results remain specific to
+the current-input model. Adding coil dynamics was discussed, not implemented or
+chosen as a mandatory defense requirement in this conversation.
+
+A read-only AFSMC inspection compared the embedded robustness-model controller
+with `Controllers/Adaptive_Fuzzy_SMC/afsmc_controller_simulink.m`: their extracted
+scripts matched exactly at inspection. The adaptive derivative is wired to the
+parameter integrator. Its sign agrees with the documented conditional derivation.
+These observations exclude neither all coding errors nor design limitations.
+The frozen residual robust gains differ (SMC 2 versus AFSMC 1); comparing those
+controllers evaluates complete designs, not the isolated effect of adding fuzzy
+adaptation. The retained adaptation on/off experiment controls that distinction.
+No controller retuning or new AFSMC simulation was performed in this discussion.
+
+The two-input, nine-rule Gaussian type-1 zero-order TSK structure was explained:
+inputs e and s, clipped scaling, product memberships, normalized rule weights,
+weighted consequent output, and adaptation of the nine consequents with component
+projection. Membership centers/widths remain fixed. The fuzzy output estimates
+lumped uncertainty, not necessarily identifiable physical mass or coil constants.
+A requested interactive fuzzy visualization was started as an investigation but
+no completed visual was delivered; it must not be counted as an implemented feature.
+A later broad project-improvement review was requested but no completed review
+was delivered in this conversation; it remains outstanding.
+
+Local literature was inspected to support learning, including
+`Literature/Adaptive_Fuzzy_Inversion_2024_SciRep.pdf.pdf` and
+`Literature/FSMCF2NN_EKBF_2023_EngAppAI.pdf`. The user reports having already read
+the first through page 13. Their plant/observer/controller structures differ from
+ours; they are reading references, not direct validation of our implementation.
+No completion percentage, defense acceptance, publication claim or unrecorded
+performance result is inferred from the learning discussion or this log update.
