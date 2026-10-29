@@ -355,11 +355,19 @@ if strcmp(action,'open'),fig.Visible='on';end
                 ctrl=char(string(row.Controller));cidx=find(strcmp(ctrl,{'PID','LQI','SMC','AFSMC'}),1);
                 if isempty(cidx),cidx=1;end
                 label=ctrl;
-                if numel(indices)==1,label=[ctrl,' | ',char(case_keys(row))];end
+                if isfield(trace,'ekf_position'),label=[ctrl,' true state'];
+                elseif numel(indices)==1,label=[ctrl,' | ',char(case_keys(row))];end
                 add_curve(position,trace.x.t,1000*trace.x.y,label,colors(cidx,:));
                 add_curve(erroraxes,trace.x.t,1000*(trace.x.y-trace.reference),label,colors(cidx,:));
                 add_curve(current,trace.i.t,trace.i.y,label,colors(cidx,:));
                 add_curve(velocity,trace.v.t,1000*trace.v.y,label,colors(cidx,:));
+                if isfield(trace,'ekf_position')
+                    hold(position,'on');hold(velocity,'on');
+                    stairs(position,trace.ekf_position.t,1000*trace.ekf_position.y,'--', ...
+                        'Color',colors(1,:),'DisplayName','EKF estimate','LineWidth',1);
+                    stairs(velocity,trace.ekf_velocity.t,1000*trace.ekf_velocity.y,'--', ...
+                        'Color',colors(1,:),'DisplayName','EKF estimate','LineWidth',1);
+                end
                 loaded=loaded+1;notes(end+1)=string(trace.feedback); %#ok<AGROW>
                 trace.label=label;trace.color=colors(cidx,:);
                 replay.traces{end+1}=trace;
@@ -671,6 +679,10 @@ switch campaign
         label='Velocity feedback isolation';
     case 'smc_continuous_estimator_v1'
         label='SMC | continuous-output estimator';
+    case 'smc_ekf_sanity_v1'
+        label='SMC + EKF | closed loop | zero noise';
+    case 'smc_ekf_noise_pilot_v1'
+        label='SMC + EKF | closed loop | 5 um noise, seed 1';
     case 'smc_estimated_state_v1'
         label='SMC | estimated position and velocity';
     case 'afsmc_adaptation_ablation_v1'
@@ -716,6 +728,17 @@ records=readtable(file,'TextType','string');
 assert(~isempty(records) && ismember('Controller',records.Properties.VariableNames), ...
     'This table has no recorded controller cases.');
 records.Controller=upper(string(records.Controller));
+if ismember('FeedbackMode',records.Properties.VariableNames) && ...
+        all(string(records.FeedbackMode)=="ekf_estimated_state")
+    file=fullfile(fileparts(file),'estimation_metrics.csv');
+    if isfile(file)
+        meta=dir(file);assert(meta.bytes<=1024^2,'Estimator metric table exceeds 1 MiB.');
+        saved=readtable(file);assert(height(saved)==height(records));
+        records.PositionEstimationRMSE_mm=saved.PositionRMSE_mm;
+        records.VelocityEstimationRMSE_mm_s=saved.VelocityRMSE_mm_s;
+        records.VelocityEstimationPeakError_mm_s=saved.VelocityPeakError_mm_s;
+    end
+end
 end
 
 function keys=case_keys(records)
@@ -724,7 +747,19 @@ names=records.Properties.VariableNames;keys=repmat("nominal",height(records),1);
 if ismember('ScenarioID',names),keys=string(records.ScenarioID);end
 for field={'SettingID','SolverSetting','FeedbackMode','AdaptationMode','InputMode'}
     name=field{1};
-    if ismember(name,names),keys=keys+" | "+string(records.(name));end
+    if ismember(name,names),values=string(records.(name));values(values=="ekf_estimated_state")="EKF state feedback";
+        keys=keys+" | "+values;end
+end
+if ismember('FeedbackMode',names) && ismember('PositionNoiseStd_m',names)
+    for n=1:height(records)
+        if string(records.FeedbackMode(n))~="ekf_estimated_state",continue;end
+        if records.PositionNoiseStd_m(n)==0
+            keys(n)=keys(n)+" | zero noise";
+        else
+            keys(n)=keys(n)+compose(" | %.0f um noise",1e6*records.PositionNoiseStd_m(n));
+            if ismember('RandomSeed',names),keys(n)=keys(n)+compose(" | seed %d",records.RandomSeed(n));end
+        end
+    end
 end
 end
 
@@ -742,7 +777,9 @@ end
 fields={'Controller','Status','Accepted','CommonGatePass','DiagnosticPass', ...
     'RMSE_mm','PostDisturbancePeakError_mm','RecoveryTime_s', ...
     'TailRMSE_mm','TailPeakAbsError_mm','SteadyError_mm','PostDisturbanceRMSE_mm', ...
-    'MaxCurrent_A','MinCurrent_A','SaturationDuration_s','RawCurrentFeasible','FailureReason'};
+    'MaxCurrent_A','MinCurrent_A','SaturationDuration_s','RawCurrentFeasible', ...
+    'PositionEstimationRMSE_mm','VelocityEstimationRMSE_mm_s', ...
+    'VelocityEstimationPeakError_mm_s','FailureReason'};
 keep=fields(ismember(fields,records.Properties.VariableNames));display=records(:,keep);
 end
 
@@ -785,9 +822,14 @@ assert(item.bytes<=128*1024^2,'Trace exceeds the 128 MiB viewer payload limit.')
 loaded=load(file,variable);out=loaded.(variable);
 trace=struct('x',read_signal(out,'x_out'),'v',read_signal(out,'v_out'), ...
     'i',read_signal(out,'i_out'),'reference',0.008,'feedback','Ideal-state feedback');
+settings=[];
 inputfile=fullfile(fileparts(file),'inputs.mat');
 if isfile(inputfile)
     inputmeta=whos('-file',inputfile);inputnames={inputmeta.name};
+    if ismember('settings',inputnames)
+        item=inputmeta(strcmp(inputnames,'settings'));assert(item.bytes<=1024^2);
+        saved=load(inputfile,'settings');settings=saved.settings;
+    end
     if ismember('cfg',inputnames)
         data=load(inputfile,'cfg');trace.reference=data.cfg.test.x_reference;
     elseif ismember('metadata',inputnames)
@@ -806,6 +848,14 @@ else
 end
 if ismember('x_meas_out',variables)
     trace.feedback='Sampled measurement diagnostic; convergence/noise robustness not certified';
+end
+if isstruct(settings) && isfield(settings,'feedback_mode') && ...
+        strcmp(settings.feedback_mode,'ekf_estimated_state')
+    assert(all(ismember({'p_hat_out','v_hat_out'},variables)));
+    trace.ekf_position=read_signal(out,'p_hat_out');
+    trace.ekf_velocity=read_signal(out,'v_hat_out');
+    trace.feedback=sprintf(['Closed-loop EKF state feedback | noise %.0f um, seed %d | ', ...
+        '1 ms sensor/current hold; nominal pilot'],1e6*settings.noise_std_m,settings.seed);
 end
 end
 
@@ -980,10 +1030,27 @@ frame=replay_frame(synthetic,-1);
 assert(frame.time==0 && frame.gap_mm==9 && frame.current_A==.1);
 frame=replay_frame(synthetic,10);
 assert(frame.time==5 && frame.gap_mm==7 && frame.current_A==.5);
+% Closed-loop EKF records must retain feedback identity and estimator scores.
+closed_loop_cases=0;
+for family={'smc_ekf_sanity_v1','smc_ekf_noise_pilot_v1'}
+    file=fullfile(root,'Results','Measurement',family{1},'run_002','measurement_metrics.csv');
+    if ~isfile(file),continue;end
+    data=read_records(file);shown=display_records(data);
+    assert(height(data)==1 && data.Accepted && data.DiagnosticPass && data.CommonGatePass);
+    assert(ismember('VelocityEstimationRMSE_mm_s',shown.Properties.VariableNames) && ...
+        shown.VelocityEstimationRMSE_mm_s==data.VelocityEstimationRMSE_mm_s);
+    trace=read_trace(find_trace(fileparts(file),data(1,:),file));
+    assert(contains(trace.feedback,'Closed-loop EKF') && isfield(trace,'ekf_position') && ...
+        numel(trace.ekf_velocity.t)<=6000 && abs(trace.x.t(end)-2)<1e-8);
+    assert(contains(experiment_label(relative_path(file,root)),'SMC + EKF'));
+    assert(contains(case_keys(data),'EKF state feedback'));
+    closed_loop_cases=closed_loop_cases+1;
+end
 [estimatorfiles,~]=estimator_catalog(root);
 for k=1:numel(estimatorfiles),read_estimator_record(estimatorfiles{k});end
 report=struct('pass',true,'dataset_count',numel(registry), ...
-    'estimator_case_count',numel(estimatorfiles),'simulations_run',0,'estimator_runs',0);
+    'estimator_case_count',numel(estimatorfiles),'ekf_closed_loop_case_count',closed_loop_cases, ...
+    'simulations_run',0,'estimator_runs',0);
 disp(report);
 end
 
@@ -1014,6 +1081,9 @@ map=struct('Controller','Controller','ScenarioID','Scenario', ...
     'PostDisturbanceRMSE_mm','Post-start RMS (mm)','RecoveryTime_s','Recovery delay (s)', ...
     'SaturationDuration_s','Saturation duration (s)', ...
     'MinCurrent_A','Min current (A)','RawCurrentFeasible','Raw command feasible', ...
+    'PositionEstimationRMSE_mm','Position estimation RMS (mm)', ...
+    'VelocityEstimationRMSE_mm_s','Velocity estimation RMS (mm/s)', ...
+    'VelocityEstimationPeakError_mm_s','Peak velocity estimation error (mm/s)', ...
     'FailureReason','Recorded failure');
 for k=1:numel(names)
     if isfield(map,names{k}),labels{k}=map.(names{k});end

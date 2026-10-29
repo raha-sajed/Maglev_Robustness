@@ -1,0 +1,4 @@
+request_sim_s,scheduled_start_s,scheduled_end_s,amplitude_N,request_wall_s,first_applied_s,full_pulse_delivered
+0.4,0.401,0.601,0.01962,1.222915875,0.401,1
+1.54,1.541,1.741,0.01962,4.093850083,1.541,1
+4.46,4.461,4.661,0.01962,11.624444542,4.461,1
