@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>برنامه اجرایی پروژه کنترل Maglev</title>
+<style>
+:root{
+  --bg:#151515;--surface:#202020;--raised:#292928;--hover:#333331;
+  --text:#fff;--muted:rgba(255,255,255,.66);--faint:rgba(255,255,255,.42);
+  --border:rgba(255,255,255,.14);--blue:#5e9fe8;--blue-soft:rgba(94,159,232,.12);
+  --green:#72bc8f;--green-soft:rgba(114,188,143,.12);--orange:#de9255;
+  --orange-soft:rgba(222,146,85,.12);--red:#e97366;--red-soft:rgba(233,115,102,.12);
+  --radius:12px;--shadow:0 1px 2px rgba(0,0,0,.24),0 10px 30px rgba(0,0,0,.18)
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,"Segoe UI",Tahoma,sans-serif;font-size:16px;line-height:1.55}
+button,input{font:inherit}
+button{min-height:44px}
+.wrap{width:min(1120px,calc(100% - 40px));margin:0 auto;padding:32px 0 64px}
+.hero{border:1px solid var(--border);background:linear-gradient(145deg,#222,#1d2228);border-radius:16px;padding:28px;box-shadow:var(--shadow)}
+.eyebrow{color:var(--blue);font-size:14px;font-weight:700;letter-spacing:.02em;margin-bottom:6px}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.2;margin:0 0 10px}.subtitle{max-width:760px;color:var(--muted);margin:0}
+.hero-grid{display:grid;grid-template-columns:1.45fr .8fr;gap:28px;align-items:center}
+.progress-panel{background:rgba(255,255,255,.035);border:1px solid var(--border);border-radius:12px;padding:18px}
+.progress-line{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:10px}.progress-line strong{font-size:28px}.progress-line span{color:var(--muted);font-size:14px;direction:ltr;unicode-bidi:isolate}
+.progress-track{height:10px;background:#111;border:1px solid var(--border);border-radius:999px;overflow:hidden}.progress-fill{height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--green));transition:width .25s ease}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}.kpi{border-top:1px solid var(--border);padding-top:10px}.kpi b{display:block;font-size:14px}.kpi span{font-size:12px;color:var(--muted)}
+.focus{margin:18px 0 22px;border:1px solid rgba(222,146,85,.42);background:var(--orange-soft);border-radius:12px;padding:18px 20px;display:flex;gap:16px;align-items:flex-start}.focus-icon{width:36px;height:36px;border-radius:9px;background:rgba(222,146,85,.2);display:grid;place-items:center;color:var(--orange);font-weight:800;flex:0 0 auto}.focus h2{font-size:18px;margin:0 0 4px}.focus p{color:var(--muted);margin:0}.focus code{color:#ffd1ad}
+.toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:24px 0 14px;flex-wrap:wrap}.toolbar h2{font-size:20px;margin:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:8px;padding:9px 14px;cursor:pointer}.btn:hover{background:var(--hover)}.btn:focus-visible,.phase-head:focus-visible,input:focus-visible{outline:3px solid rgba(94,159,232,.45);outline-offset:2px}.btn.primary{background:var(--blue-soft);border-color:rgba(94,159,232,.42);color:#d9ecff}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-bottom:16px}.dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-left:6px}.dot.done{background:var(--green)}.dot.active{background:var(--orange)}.dot.todo{background:var(--faint)}
+.phase{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin:10px 0;overflow:hidden}.phase.current{border-color:rgba(222,146,85,.46)}
+.phase-head{width:100%;border:0;background:transparent;color:inherit;display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;text-align:right;padding:17px 19px;cursor:pointer}.phase-head:hover{background:var(--raised)}
+.phase-title{display:flex;align-items:center;gap:12px;min-width:0}.phase-index{width:34px;height:34px;border:1px solid var(--border);border-radius:9px;display:grid;place-items:center;color:var(--blue);font-weight:700;flex:0 0 auto}.phase-title h3{font-size:17px;margin:0}.phase-title p{font-size:13px;color:var(--muted);margin:2px 0 0}
+.phase-stats{display:flex;align-items:center;gap:12px}.mini-track{width:110px;height:6px;background:#111;border-radius:999px;overflow:hidden}.mini-fill{height:100%;background:var(--green)}.fraction{font-size:13px;color:var(--muted);min-width:42px;direction:ltr;unicode-bidi:isolate}.chev{color:var(--muted);font-size:20px;line-height:1;transition:transform .2s}.phase.open .chev{transform:rotate(45deg)}
+.phase-body{display:none;border-top:1px solid var(--border);padding:16px}.phase.open .phase-body{display:block}.gate{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:11px 13px;border-radius:8px;background:rgba(255,255,255,.035);margin-bottom:12px;font-size:13px}.gate b{color:var(--blue)}.gate span{color:var(--muted)}
+.tasks{display:grid;gap:8px}.task{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:13px;border:1px solid var(--border);border-radius:10px;background:#1b1b1b}.task:hover{border-color:rgba(94,159,232,.36)}.task.active{border-color:rgba(222,146,85,.48);background:var(--orange-soft)}.task.done{background:var(--green-soft)}
+.task input{appearance:none;width:22px;height:22px;margin:2px 0 0;border:2px solid rgba(255,255,255,.34);border-radius:6px;background:transparent;cursor:pointer;display:grid;place-items:center}.task input:checked{background:var(--green);border-color:var(--green)}.task input:checked::after{content:"✓";color:#102218;font-weight:900;font-size:15px}.task-main{min-width:0}.task-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.task-title{font-size:15px;font-weight:700}.task.done .task-title{text-decoration:line-through;text-decoration-thickness:1px;color:rgba(255,255,255,.72)}
+.status{white-space:nowrap;font-size:12px;border-radius:999px;padding:3px 9px;border:1px solid var(--border)}.status.done{color:var(--green);background:var(--green-soft)}.status.active{color:var(--orange);background:var(--orange-soft)}.status.todo{color:var(--muted)}
+.meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px;margin-top:8px;font-size:13px;color:var(--muted)}.meta b{color:rgba(255,255,255,.82);font-weight:600}.evidence{grid-column:1/-1;color:#b7d8fb}.task-id{font-family:Menlo,Consolas,monospace;color:var(--faint);font-size:12px;margin-left:6px}
+.footer{margin-top:28px;padding:18px 4px;color:var(--muted);font-size:13px;border-top:1px solid var(--border);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+@media(max-width:760px){.wrap{width:min(100% - 28px,1120px);padding-top:18px}.hero{padding:20px}.hero-grid{grid-template-columns:1fr}.kpis{grid-template-columns:1fr}.phase-head{grid-template-columns:1fr}.phase-stats{justify-content:space-between}.mini-track{flex:1}.task-top{display:block}.status{display:inline-block;margin-top:7px}.meta{grid-template-columns:1fr}.focus{padding:15px}.toolbar{align-items:flex-start}.actions{width:100%}.btn{flex:1}.footer{display:block}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <section class="hero" aria-labelledby="page-title">
+    <div class="hero-grid">
+      <div>
+        <div class="eyebrow">SYSTEMS CONTROL ENGINEERING · EXECUTION PLAN</div>
+        <h1 id="page-title">برنامه اجرایی پروژه کنترل Maglev</h1>
+        <p class="subtitle">نقشه راه مبتنی بر Gate، تحویل‌دادنی قابل بازتولید و معیار پذیرش. وضعیت پیش‌فرض بر اساس نتایج واقعی PID، LQI و SMC تا اعتبارسنجی نامی تنظیم شده است.</p>
+      </div>
+      <div class="progress-panel" aria-label="پیشرفت کل پروژه">
+        <div class="progress-line"><strong id="overallPct">0%</strong><span id="overallCount">0 / 0 وظیفه</span></div>
+        <div class="progress-track"><div class="progress-fill" id="overallFill"></div></div>
+        <div class="kpis">
+          <div class="kpi"><b>Gate فعلی</b><span>تأیید نظری SMC</span></div>
+          <div class="kpi"><b>آخرین Milestone</b><span>SMC نامی · PASS</span></div>
+          <div class="kpi"><b>Solver مشترک</b><span>ode45 · 1e-8</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="focus" aria-label="تمرکز فعلی">
+    <div class="focus-icon">→</div>
+    <div><h2>کار فعال بعدی: اثبات Lyapunov و شرط reaching برای SMC</h2><p>برای <b>V = ½s²</b> باید شرط <b>V̇ = s · ṡ &lt; 0</b>، اثر اشباع جریان و کران عدم‌قطعیت مستند شود. سپس طراحی <code>Adaptive Fuzzy-SMC</code> آغاز می‌شود.</p></div>
+  </section>
+
+  <div class="toolbar">
+    <h2>فازها و Gateهای پروژه</h2>
+    <div class="actions">
+      <button class="btn primary" id="openCurrent">رفتن به فاز فعال</button>
+      <button class="btn" id="expandAll">باز کردن همه</button>
+      <button class="btn" id="collapseAll">بستن همه</button>
+      <button class="btn" id="resetBaseline">بازگشت به وضعیت تأییدشده</button>
+    </div>
+  </div>
+  <div class="legend"><span><i class="dot done"></i>انجام‌شده و دارای شواهد</span><span><i class="dot active"></i>کار فعال</span><span><i class="dot todo"></i>برنامه‌ریزی‌شده</span></div>
+  <section id="phases" aria-live="polite"></section>
+
+  <footer class="footer"><span>نسخه مهندسی برنامه · به‌روزرسانی: 26 September 2026</span><span>وضعیت فعلی: 31 وظیفه از 70 · 44%</span></footer>
+</main>
+<script>
+const phases = [
+{id:0,title:'حاکمیت پروژه و بازتولیدپذیری',summary:'ساختار، پارامترهای مرجع و تنظیمات مشترک',gate:'Gate 0 · محیط اجرا و منبع پارامتر واحد تأیید شود',tasks:[
+{id:'0.1',title:'ساخت ساختار پوشه‌ها و مخزن Git',status:'done',type:'زیرساخت',deliverable:'ساختار Maglev_Robustness و تاریخچه نسخه',acceptance:'پوشه‌های Model، Controllers، Experiments، Results و Report موجود باشند',evidence:'PROJECT_LOG.md و ساختار پروژه'},
+{id:'0.2',title:'تعریف منبع واحد پارامترهای نامی',status:'done',type:'مدل',deliverable:'Model/init_params.m',acceptance:'m، g، k، x0، i0 و حدود جریان از یک فایل بارگذاری شوند',evidence:'x0=8 mm و i0=0.319615780 A'},
+{id:'0.3',title:'استانداردسازی Solver همه مدل‌ها',status:'done',type:'Verification',deliverable:'تنظیم یکسان PID/LQI/SMC',acceptance:'ode45، Stop=2 s، MaxStep=1e-3، RelTol=1e-8، AbsTol=1e-10',evidence:'Solver sensitivity rerun · PASS'},
+{id:'0.4',title:'ایجاد و نگهداری Project Log',status:'done',type:'مستندسازی',deliverable:'PROJECT_LOG.md',acceptance:'تصمیم‌ها، اعداد نهایی و محدودیت‌ها ثبت شوند',evidence:'لاگ تا اعتبارسنجی SMC به‌روز است'},
+{id:'0.5',title:'ساخت manifest بازتولید نتایج',status:'todo',type:'Reproducibility',deliverable:'run_manifest.m یا main.m',acceptance:'یک فرمان همه تنظیمات و مسیرهای لازم را بررسی کند',evidence:'—'}]},
+{id:1,title:'مرور ادبیات و صورت‌بندی پژوهش',summary:'منابع، شکاف و نقش کنترلرها',gate:'Gate 1 · سؤال پژوهش و شکاف‌ها با منابع قابل دفاع باشند',tasks:[
+{id:'1.1',title:'گردآوری منابع کلیدی کنترل Maglev',status:'done',type:'Research',deliverable:'Literature/',acceptance:'منابع PID/LQI، SMC و Adaptive Fuzzy موجود باشند',evidence:'مجموعه اولیه مقالات 2023–2026'},
+{id:'1.2',title:'ساخت ماتریس ادبیات',status:'done',type:'Research',deliverable:'جدول روش، سناریو، معیار و محدودیت',acceptance:'هر مقاله با روش و محدودیت قابل ردیابی باشد',evidence:'Literature matrix در Project Log'},
+{id:'1.3',title:'تعریف سؤال و شکاف‌های پژوهش',status:'done',type:'روش‌شناسی',deliverable:'Research question و contributions',acceptance:'تفکیک عملکرد نامی از robustness صریح باشد',evidence:'سه شکاف اولیه ثبت شده'},
+{id:'1.4',title:'بازبینی نهایی منابع و ارجاع‌ها',status:'todo',type:'Research',deliverable:'Reference library نهایی',acceptance:'DOI، سال، مجله و ادعاهای استفاده‌شده راستی‌آزمایی شوند',evidence:'—'}]},
+{id:2,title:'مدل‌سازی، تحلیل و اعتبارسنجی plant',summary:'مدل غیرخطی، نقطه کار و مدل خطی',gate:'Gate 2 · plant نامی، ناپایداری و قابلیت کنترل تأیید شوند',tasks:[
+{id:'2.1',title:'پیاده‌سازی مدل غیرخطی جریان‌ورودی',status:'done',type:'مدل',deliverable:'maglev_ode.m و maglev_dynamics_simulink',acceptance:'معادله m*xdd=mg-k*i²/x² بدون خطای ابعادی اجرا شود',evidence:'ODE و MATLAB Function تأییدشده'},
+{id:'2.2',title:'محاسبه نقطه تعادل نامی',status:'done',type:'تحلیل',deliverable:'x0 و i0',acceptance:'تعادل نیرو در x0=8 mm برقرار باشد',evidence:'i0=0.319615780 A'},
+{id:'2.3',title:'اثبات عددی ناپایداری حلقه‌باز',status:'done',type:'Verification',deliverable:'Open-loop test',acceptance:'واگرایی از تعادل برای اغتشاش اولیه مشاهده شود',evidence:'Open-loop instability confirmed'},
+{id:'2.4',title:'خطی‌سازی حول نقطه کار',status:'done',type:'تحلیل',deliverable:'A، B، C، D',acceptance:'A21=2452.5 و B21=-61.3862 بازتولید شوند',evidence:'linearize_system.m'},
+{id:'2.5',title:'تحلیل مقادیر ویژه',status:'done',type:'تحلیل',deliverable:'Eigenvalue report',acceptance:'مد ناپایدار +49.5227 ثبت شود',evidence:'λ=±49.5227'},
+{id:'2.6',title:'کنترل‌پذیری و رؤیت‌پذیری',status:'done',type:'Verification',deliverable:'Rank tests',acceptance:'rank(Co)=2 و rank(Ob)=2',evidence:'هر دو آزمون PASS'},
+{id:'2.7',title:'ساخت plant مشترک Simulink',status:'done',type:'مدل',deliverable:'بلوک plant قابل استفاده مجدد',acceptance:'ورودی i و خروجی dx=[v;a] با حالت [x;v]',evidence:'PID، LQI و SMC از plant مشترک استفاده می‌کنند'}]},
+{id:3,title:'کنترلرهای مبنا: PID و LQI',summary:'طراحی، Simulink و اعتبارسنجی نامی استاندارد',gate:'Gate 3 · دو baseline با معیارهای مشترک و solver یکسان تأیید شوند',tasks:[
+{id:'3.1',title:'طراحی PIDF و تثبیت ضرایب نهایی',status:'done',type:'طراحی',deliverable:'design_pid_final.m و pid_final.mat',acceptance:'پایداری مدل خطی و ضرایب قابل بازتولید باشند',evidence:'Kp=-67.0585، Ki=-408.9947، Kd=-2.6871'},
+{id:'3.2',title:'پیاده‌سازی PID غیرخطی با anti-windup',status:'done',type:'Simulink',deliverable:'pid_simulink_nonlinear.slx',acceptance:'جریان فیزیکی 0–1 A و back-calculation فعال باشد',evidence:'Nominal nonlinear PID · PASS'},
+{id:'3.3',title:'تحلیل استاندارد PID',status:'done',type:'Verification',deliverable:'نتایج نامی PID',acceptance:'معیارهای زمان، خطا، انرژی و اشباع ثبت شوند',evidence:'Ts=0.73257 s، OS=9.8495%، saturation=1.335 ms'},
+{id:'3.4',title:'تشکیل مدل افزوده LQI',status:'done',type:'طراحی',deliverable:'A_aug، B_aug، Q، R',acceptance:'rank کنترل‌پذیری افزوده برابر 3 باشد',evidence:'Q=diag([1e4,100,1e6])، R=1'},
+{id:'3.5',title:'محاسبه و تثبیت بهره‌های LQI',status:'done',type:'طراحی',deliverable:'lqi_final.mat',acceptance:'قطب‌های حلقه‌بسته در نیم‌صفحه چپ باشند',evidence:'K=[-219.6726,-10.3517,-1000]'},
+{id:'3.6',title:'پیاده‌سازی LQI روی plant غیرخطی',status:'done',type:'Simulink',deliverable:'lqi_simulink_nonlinear.slx',acceptance:'ż=x-xref، i=sat(i0+Δi)',evidence:'Nominal nonlinear LQI · PASS'},
+{id:'3.7',title:'تحلیل استاندارد LQI',status:'done',type:'Verification',deliverable:'lqi_nominal_results.mat',acceptance:'بدون اشباع و با خطای ماندگار ناچیز',evidence:'Ts=0.52529 s، OS=16.2353%'},
+{id:'3.8',title:'اجرای مجدد solver-sensitivity',status:'done',type:'Verification',deliverable:'مقایسه استاندارد PID/LQI',acceptance:'تغییرات solver نتیجه‌گیری طراحی را تغییر ندهد',evidence:'PID و LQI · PASS'}]},
+{id:4,title:'کنترلر مقاوم SMC',summary:'طراحی غیرخطی و اعتبارسنجی نامی',gate:'Gate 4 · اعتبارسنجی نامی کامل؛ تأیید نظری در انتظار',current:true,tasks:[
+{id:'4.1',title:'تعریف سطح لغزش و قانون reaching',status:'done',type:'طراحی',deliverable:'s=v+λe و ṡ=-η sat(s/φ)',acceptance:'قانون جریان با مدل غیرخطی سازگار باشد',evidence:'λ=50، η=2، φ=1e-4'},
+{id:'4.2',title:'اعتبارسنجی مستقل SMC با ode45',status:'done',type:'Verification',deliverable:'design_smc.m و smc_final.mat',acceptance:'پاسخ پایدار، بدون اشباع و همگرایی s',evidence:'Ts≈0.09203 s، OS≈0%'},
+{id:'4.3',title:'پیاده‌سازی SMC در Simulink',status:'done',type:'Simulink',deliverable:'SMC_simulink_nonlinear.slx',acceptance:'i_cmd مستقیماً به Saturation و سپس plant متصل شود',evidence:'مدل بدون خطا اجرا می‌شود'},
+{id:'4.4',title:'تحلیل اتصال‌ها و معیارهای SMC',status:'done',type:'Verification',deliverable:'analyze_smc_nonlinear.m',acceptance:'e، s و i با روابط تعریف‌شده سازگار باشند',evidence:'تمام consistency checks برابر صفر'},
+{id:'4.5',title:'مقایسه نامی PID/LQI/SMC',status:'done',type:'Verification',deliverable:'جدول نامی استاندارد',acceptance:'تعاریف معیار و solver یکسان باشند',evidence:'SMC کمترین Ts و انرژی نامی را دارد'},
+{id:'4.6',title:'اثبات Lyapunov و شرط reaching تحت عدم‌قطعیت',status:'active',type:'تحلیل عمیق',deliverable:'بخش نظری SMC در گزارش',acceptance:'برای V=0.5s²، شرط V̇<0 و اثر اشباع/کران uncertainty نشان داده شود',evidence:'در انتظار'}]},
+{id:5,title:'کنترلر پیشنهادی Adaptive Fuzzy-SMC',summary:'معماری تطبیقی، FIS و تحلیل پایداری',gate:'Gate 5 · بهبود قابل دفاع نسبت به SMC و بدون ناپایداری',tasks:[
+{id:'5.1',title:'تعریف نقش دقیق بخش fuzzy/adaptive',status:'todo',type:'معماری',deliverable:'Block diagram و سیگنال‌های ورودی/خروجی',acceptance:'مشخص شود FIS، η یا φ یا جبران‌ساز uncertainty را تنظیم می‌کند',evidence:'—'},
+{id:'5.2',title:'طراحی FIS اولیه',status:'todo',type:'Fuzzy',deliverable:'Adaptive_FIS.fis',acceptance:'دامنه‌ها، membershipها و rule base مستند شوند',evidence:'—'},
+{id:'5.3',title:'تعریف قانون تطبیقی مبتنی بر Lyapunov',status:'todo',type:'تحلیل عمیق',deliverable:'adaptive_law.m و derivation',acceptance:'پارامترها bounded بمانند و شرط پایداری روشن باشد',evidence:'—'},
+{id:'5.4',title:'پیاده‌سازی مدل Adaptive Fuzzy-SMC',status:'todo',type:'Simulink',deliverable:'Adaptive_Fuzzy_SMC.slx',acceptance:'مدل بدون algebraic loop و با saturation اجرا شود',evidence:'—'},
+{id:'5.5',title:'اعتبارسنجی نامی AFSMC',status:'todo',type:'Verification',deliverable:'afsmc_nominal_results.mat',acceptance:'پایداری، tracking، effort و chattering ثبت شوند',evidence:'—'},
+{id:'5.6',title:'مقایسه منصفانه AFSMC با SMC',status:'todo',type:'Verification',deliverable:'Nominal comparison update',acceptance:'بهبود با معیار و هزینه کنترل گزارش شود، نه فقط نمودار',evidence:'—'}]},
+{id:6,title:'طراحی آزمایش‌های robustness',summary:'سناریوها، کران‌ها و فرضیات اندازه‌گیری',gate:'Gate 6 · سناریوها قبل از batch run فریز شوند',tasks:[
+{id:'6.1',title:'تعریف بازه عدم‌قطعیت جرم',status:'todo',type:'آزمایش',deliverable:'m ∈ [mmin,mmax]',acceptance:'مقادیر با منبع یا توجیه مهندسی تعیین شوند',evidence:'—'},
+{id:'6.2',title:'تعریف عدم‌قطعیت k و mismatch مدل',status:'todo',type:'آزمایش',deliverable:'k variation grid',acceptance:'کنترلر از پارامتر nominal و plant از actual استفاده کند',evidence:'—'},
+{id:'6.3',title:'تعریف پروفایل اغتشاش خارجی',status:'todo',type:'آزمایش',deliverable:'step/pulse disturbance specification',acceptance:'دامنه، زمان اعمال و واحد فیزیکی روشن باشد',evidence:'—'},
+{id:'6.4',title:'تعریف نویز اندازه‌گیری',status:'todo',type:'آزمایش',deliverable:'noise levels و seedها',acceptance:'نویز x و در صورت نیاز v جداگانه تعریف شود',evidence:'—'},
+{id:'6.5',title:'تعریف سناریوی ترکیبی',status:'todo',type:'آزمایش',deliverable:'combined scenario',acceptance:'عدم‌قطعیت، اغتشاش و نویز هم‌زمان و قابل بازتولید باشند',evidence:'—'},
+{id:'6.6',title:'فریز scenario manifest',status:'todo',type:'Reproducibility',deliverable:'scenarios.m / scenarios.json',acceptance:'هر سناریو ID، پارامتر و seed یکتا داشته باشد',evidence:'—'}]},
+{id:7,title:'اجرای batch و مدیریت داده',summary:'اجرای خودکار مدل‌ها و ذخیره‌سازی قابل ردیابی',gate:'Gate 7 · همه runها دارای metadata و status باشند',tasks:[
+{id:'7.1',title:'ذخیره نتایج نامی PID/LQI/SMC',status:'done',type:'داده',deliverable:'نتایج نامی استاندارد',acceptance:'خروجی‌ها با solver و معیار مشترک ذخیره شوند',evidence:'MAT/CSV و Project Log'},
+{id:'7.2',title:'نوشتن master runner',status:'todo',type:'اتوماسیون',deliverable:'run_all_experiments.m',acceptance:'کنترلر×سناریو را بدون دخالت دستی اجرا کند',evidence:'—'},
+{id:'7.3',title:'اجرای uncertainty sweep',status:'todo',type:'آزمایش',deliverable:'Results/Parametric',acceptance:'همه runها completed/failed status داشته باشند',evidence:'—'},
+{id:'7.4',title:'اجرای disturbance و noise sweep',status:'todo',type:'آزمایش',deliverable:'Results/Disturbance_Noise',acceptance:'seed و disturbance profile ذخیره شوند',evidence:'—'},
+{id:'7.5',title:'اجرای سناریوی ترکیبی',status:'todo',type:'آزمایش',deliverable:'Results/Combined',acceptance:'همه چهار کنترلر تحت شرایط یکسان اجرا شوند',evidence:'—'}]},
+{id:8,title:'معیارها، QRI و Safe Operating Region',summary:'تحلیل مشترک و شاخص‌های قابل دفاع',gate:'Gate 8 · فرمول‌ها validated و حساسیت وزن‌ها گزارش شود',tasks:[
+{id:'8.1',title:'تعریف معیارهای مشترک زمان/خطا/effort',status:'done',type:'تحلیل داده',deliverable:'تعاریف RMSE، MAE، IAE، ISE، ITAE و energy',acceptance:'فرمول‌ها time-weighted و واحدها یکسان باشند',evidence:'Analyzers PID/LQI/SMC'},
+{id:'8.2',title:'ساخت جدول مقایسه نامی',status:'done',type:'تحلیل داده',deliverable:'Nominal comparison table',acceptance:'PID/LQI/SMC با solver و conditions یکسان مقایسه شوند',evidence:'Project Log §5.18'},
+{id:'8.3',title:'تعریف نسخه اولیه QRI',status:'todo',type:'روش‌شناسی',deliverable:'calc_QRI.m و تعریف نرمال‌سازی',acceptance:'جهت بهتر/بدتر همه معیارها و وزن‌ها روشن باشد',evidence:'—'},
+{id:'8.4',title:'تحلیل حساسیت وزن‌های QRI',status:'todo',type:'Verification',deliverable:'Weight sensitivity report',acceptance:'رتبه‌بندی با تغییر منطقی وزن‌ها فرو نریزد',evidence:'—'},
+{id:'8.5',title:'استخراج Safe Operating Region',status:'todo',type:'تحلیل',deliverable:'SOR maps',acceptance:'مرز پایداری/اشباع با sweep پارامتری تعریف شود',evidence:'—'}]},
+{id:9,title:'تحلیل حساسیت و Ablation',summary:'فهم علت بهبود کنترلر پیشنهادی',gate:'Gate 9 · contribution هر جزء جداگانه اثبات شود',tasks:[
+{id:'9.1',title:'Sensitivity sweep برای m، k، noise و disturbance',status:'todo',type:'تحلیل',deliverable:'Sensitivity curves',acceptance:'روندها با confidence/repeatability گزارش شوند',evidence:'—'},
+{id:'9.2',title:'Ablation بدون adaptation',status:'todo',type:'Ablation',deliverable:'Fuzzy-SMC no-adapt results',acceptance:'اثر adaptation جدا شود',evidence:'—'},
+{id:'9.3',title:'Ablation بدون fuzzy',status:'todo',type:'Ablation',deliverable:'Adaptive-SMC/no-fuzzy results',acceptance:'اثر fuzzy جدا شود',evidence:'—'},
+{id:'9.4',title:'جمع‌بندی contribution',status:'todo',type:'مستندسازی',deliverable:'Ablation discussion',acceptance:'بهبود به جزء مشخص نسبت داده شود',evidence:'—'}]},
+{id:10,title:'رابط ارائه و بازبینی',summary:'GUI فقط پس از تثبیت pipeline تحلیل',gate:'Gate 10 · GUI از فایل نتایج می‌خواند، نه اینکه منطق علمی را تکرار کند',tasks:[
+{id:'10.1',title:'تعریف نیازمندی GUI',status:'todo',type:'UX',deliverable:'View specification',acceptance:'کنترلر، سناریو، پاسخ و metrics قابل انتخاب باشند',evidence:'—'},
+{id:'10.2',title:'ساخت App اولیه',status:'todo',type:'GUI',deliverable:'Maglev_App.mlapp',acceptance:'داده ذخیره‌شده را بدون اجرای مجدد مدل نمایش دهد',evidence:'—'},
+{id:'10.3',title:'نمایش جدول و نمودار مقایسه',status:'todo',type:'GUI',deliverable:'Metrics table + plots',acceptance:'واحدها و legendها درست باشند',evidence:'—'},
+{id:'10.4',title:'QA رابط ارائه',status:'todo',type:'Verification',deliverable:'Presentation-ready app',acceptance:'خطای فایل مفقود و حالت empty مدیریت شود',evidence:'—'}]},
+{id:11,title:'گزارش فنی و مقاله',summary:'ردیابی ادعاها تا مدل، آزمایش و داده',gate:'Gate 11 · هر ادعای عملکرد به جدول/شکل و فایل نتیجه متصل باشد',tasks:[
+{id:'11.1',title:'به‌روزرسانی Project Log تا SMC',status:'done',type:'مستندسازی',deliverable:'PROJECT_LOG.md',acceptance:'نتایج استاندارد PID/LQI/SMC ثبت شوند',evidence:'لاگ فعلی پروژه'},
+{id:'11.2',title:'نگارش فصل مدل‌سازی و فرضیات',status:'todo',type:'گزارش',deliverable:'Modeling chapter',acceptance:'مدل طراحی و محدودیت‌های فیزیکی تفکیک شوند',evidence:'—'},
+{id:'11.3',title:'نگارش فصل کنترلرها و پایداری',status:'todo',type:'گزارش',deliverable:'Controller methodology',acceptance:'PID/LQI/SMC/AFSMC با notation واحد شرح داده شوند',evidence:'—'},
+{id:'11.4',title:'نگارش روش‌شناسی آزمایش',status:'todo',type:'گزارش',deliverable:'Experimental protocol',acceptance:'سناریو، seed، solver و metric definitions ثبت شوند',evidence:'—'},
+{id:'11.5',title:'نگارش نتایج و بحث',status:'todo',type:'گزارش',deliverable:'Results & discussion',acceptance:'نامی و robustness جدا گزارش شوند',evidence:'—'},
+{id:'11.6',title:'ثبت محدودیت‌ها و تهدیدهای اعتبار',status:'todo',type:'گزارش',deliverable:'Limitations section',acceptance:'نبود سخت‌افزار و ساده‌سازی دینامیک صریح باشد',evidence:'—'}]},
+{id:12,title:'بسته‌بندی، ارائه و تحویل',summary:'تکرارپذیری، QA و بسته نهایی',gate:'Gate 12 · پروژه از محیط تمیز با یک راهنما اجرا شود',tasks:[
+{id:'12.1',title:'ساخت README اجرایی',status:'todo',type:'مستندسازی',deliverable:'README.md',acceptance:'پیش‌نیاز، ترتیب اجرا و ساختار نتایج روشن باشد',evidence:'—'},
+{id:'12.2',title:'ساخت ارائه نهایی',status:'todo',type:'ارائه',deliverable:'Presentation deck',acceptance:'مسئله، روش، شواهد و محدودیت‌ها پوشش داده شوند',evidence:'—'},
+{id:'12.3',title:'اجرای reproducibility check',status:'todo',type:'QA',deliverable:'Clean-run report',acceptance:'نتایج اصلی از محیط تمیز بازتولید شوند',evidence:'—'},
+{id:'12.4',title:'ایجاد بسته Final_Submission',status:'todo',type:'تحویل',deliverable:'ZIP نهایی',acceptance:'کد، مدل، داده، گزارش و ارائه همراه checksum باشند',evidence:'—'}]}
+];
+
+const KEY='maglev_control_plan_v2';
+const defaultDone=Object.fromEntries(phases.flatMap(p=>p.tasks.filter(t=>t.status==='done').map(t=>[t.id,true])));
+let state={...defaultDone};
+try{const saved=localStorage.getItem(KEY);if(saved)state={...defaultDone,...JSON.parse(saved)}}catch(e){}
+
+function save(){localStorage.setItem(KEY,JSON.stringify(state))}
+function allTasks(){return phases.flatMap(p=>p.tasks)}
+function pct(done,total){return total?Math.round(100*done/total):0}
+function statusLabel(task,done){if(done)return['انجام‌شده','done'];if(task.status==='active')return['فعال','active'];return['برنامه‌ریزی‌شده','todo']}
+function render(){
+ const host=document.getElementById('phases');host.innerHTML='';
+ const tasks=allTasks(),done=tasks.filter(t=>state[t.id]).length,p=pct(done,tasks.length);
+ document.getElementById('overallPct').textContent=p+'%';document.getElementById('overallCount').textContent=`${done} / ${tasks.length} وظیفه`;document.getElementById('overallFill').style.width=p+'%';
+ phases.forEach(phase=>{
+  const d=phase.tasks.filter(t=>state[t.id]).length,pp=pct(d,phase.tasks.length);
+  const card=document.createElement('article');card.className='phase'+(phase.current?' current open':'');card.id='phase-'+phase.id;
+  card.innerHTML=`<button class="phase-head" aria-expanded="${phase.current?'true':'false'}"><div class="phase-title"><span class="phase-index">${phase.id}</span><div><h3>${phase.title}</h3><p>${phase.summary}</p></div></div><div class="phase-stats"><div class="mini-track"><div class="mini-fill" style="width:${pp}%"></div></div><span class="fraction">${d}/${phase.tasks.length}</span><span class="chev">+</span></div></button><div class="phase-body"><div class="gate"><b>${phase.gate.split('·')[0]}</b><span>${phase.gate.split('·').slice(1).join('·')}</span></div><div class="tasks"></div></div>`;
+  const box=card.querySelector('.tasks');
+  phase.tasks.forEach(task=>{
+   const checked=!!state[task.id],st=statusLabel(task,checked);
+   const row=document.createElement('div');row.className=`task ${checked?'done':task.status==='active'?'active':''}`;
+   row.innerHTML=`<input type="checkbox" aria-label="${task.title}" ${checked?'checked':''}><div class="task-main"><div class="task-top"><div class="task-title"><span class="task-id">${task.id}</span>${task.title}</div><span class="status ${st[1]}">${st[0]}</span></div><div class="meta"><span><b>تحویل‌دادنی:</b> ${task.deliverable}</span><span><b>معیار پذیرش:</b> ${task.acceptance}</span><span class="evidence"><b>شواهد:</b> ${task.evidence}</span></div></div>`;
+   row.querySelector('input').addEventListener('change',e=>{state[task.id]=e.target.checked;save();render()});box.appendChild(row);
+  });
+  card.querySelector('.phase-head').addEventListener('click',()=>{card.classList.toggle('open');card.querySelector('.phase-head').setAttribute('aria-expanded',card.classList.contains('open'))});host.appendChild(card);
+ });
+}
+document.getElementById('expandAll').onclick=()=>document.querySelectorAll('.phase').forEach(x=>x.classList.add('open'));
+document.getElementById('collapseAll').onclick=()=>document.querySelectorAll('.phase').forEach(x=>x.classList.remove('open'));
+document.getElementById('openCurrent').onclick=()=>{const x=document.getElementById('phase-4');x.classList.add('open');x.scrollIntoView({behavior:'smooth',block:'start'})};
+document.getElementById('resetBaseline').onclick=()=>{if(confirm('وضعیت چک‌باکس‌ها به وضعیت تأییدشده پروژه بازگردد؟')){state={...defaultDone};save();render()}};
+render();
+</script>
+</body>
+</html>
