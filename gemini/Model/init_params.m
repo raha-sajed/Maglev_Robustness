@@ -6,12 +6,9 @@
 % Controller gains are loaded separately.
 
 %% Physical parameters
-% Eroglu & Ablay (2016), DOI 10.1177/0959651816656749, Table 1.
-% Paper Eq. (4): F=(k_paper/2)*(i/x)^2; this code uses F=k*(i/x)^2.
-% Therefore k=6.53e-5/2=3.265e-5. Reference/initial gap stay unchanged.
-m = 0.068;              % Ball mass [kg]
+m = 0.1;              % Ball mass [kg]
 g = 9.81;             % Gravitational acceleration [m/s^2]
-k = 3.265e-5;         % Electromagnetic constant [N.m^2/A^2]
+k = 6.146e-4;         % Electromagnetic constant [N.m^2/A^2]
 
 %% Nominal operating point
 x0 = 0.008;           % Equilibrium air gap [m]
@@ -37,7 +34,7 @@ initial_state = [x_pos_init; v_init];
 
 %% Actuator limits
 current_min = 0;      % Minimum physical current [A]
-current_max = 3;      % Coil current limit [A], paper p. 2
+current_max = 1;      % Maximum physical current [A]
 
 %% Simulation settings
 t_end = 2;            % Simulation duration [s]
