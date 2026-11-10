@@ -1,38 +1,48 @@
-% linearize_system.m: Linearization of Maglev system around equilibrium
-%
-% Computes the linearized state-space matrices A and B around the
-% equilibrium point (x0, i0) obtained from init_params.m.
+% linearize_system.m: Linearization of Quanser Maglev system around equilibrium
 
 clear; clc;
 
 % --- Load system parameters ---
 run('init_params.m');
 
-% --- Compute linearized matrices ---
-% Analytical expressions:
-%   A = [0, 1; 2*g/x0, 0]
-%   B = [0; -2*g/i0]
+% --- 1. Mechanical Subsystem (2nd-order: Input = I, Output = x) ---
+A_mech = [0, 1;
+          2 * params.g / params.x0, 0];
 
-A = [0, 1;
-     2 * params.g / params.x0, 0];
+B_mech = [0;
+         -2 * params.g / params.i0];
 
-B = [0;
-     -2 * params.g / params.i0];
+disp('--- Mechanical Linearized A Matrix ---');
+disp(A_mech);
 
-% --- Display matrices ---
-disp('--- Linearized A Matrix ---');
-disp(A);
+disp('--- Mechanical Linearized B Matrix ---');
+disp(B_mech);
 
-disp('--- Linearized B Matrix ---');
-disp(B);
+eig_mech = eig(A_mech);
+disp('--- Eigenvalues of Mechanical Subsystem ---');
+disp(eig_mech);
 
-% --- Check open-loop eigenvalues ---
-eig_A = eig(A);
-disp('--- Eigenvalues of A ---');
-disp(eig_A);
+% --- 2. Full Electromechanical System (3rd-order: Input = V, States = [x; x_dot; I]) ---
+A_full = [0,                        1,  0;
+          2 * params.g / params.x0, 0, -2 * params.g / params.i0;
+          0,                        0, -(params.R + params.Rs) / params.L];
+
+B_full = [0;
+          0;
+          1 / params.L];
+
+disp('--- Full 3rd-Order Linearized A Matrix ---');
+disp(A_full);
+
+disp('--- Full 3rd-Order Linearized B Matrix ---');
+disp(B_full);
+
+disp('--- Eigenvalues of Full 3rd-Order System ---');
+eig_full = eig(A_full);
+disp(eig_full);
 
 % --- Check stability ---
-if any(real(eig_A) > 0)
+if any(real(eig_full) > 0)
     disp('System is UNSTABLE (at least one eigenvalue has positive real part).');
 else
     disp('System is stable.');

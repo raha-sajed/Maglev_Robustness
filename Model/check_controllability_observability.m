@@ -1,65 +1,52 @@
 % check_controllability_observability.m
-%
-% Verifies controllability and observability of the linearized Maglev system.
-%
-% Controllability: Can we drive the system to any state using the input?
-% Observability:   Can we estimate all states from the measured output?
+% Verifies controllability and observability of the linearized Quanser Maglev system.
 
 clear; clc;
 
-% --- Load system parameters and linearized matrices ---
+% --- Load system parameters ---
 run('init_params.m');
 
-A = [0, 1;
-     2 * params.g / params.x0, 0];
+%% Part 1: 2nd-Order Mechanical Subsystem (Input: I, Output: x)
+A_mech = [0, 1;
+          2 * params.g / params.x0, 0];
+B_mech = [0;
+         -2 * params.g / params.i0];
+C_mech = [1, 0];
 
-B = [0;
-     -2 * params.g / params.i0];
+Co_mech = ctrb(A_mech, B_mech);
+Ob_mech = obsv(A_mech, C_mech);
 
-% --- Output matrix C ---
-% In practice, only position (x1) is measurable via a gap sensor.
-C = [1, 0];
-D = 0;
+fprintf('\n=== 1. MECHANICAL SUBSYSTEM (2nd-Order) ===\n');
+fprintf('Rank of Controllability Matrix: %d\n', rank(Co_mech));
+fprintf('Rank of Observability Matrix:   %d\n', rank(Ob_mech));
 
-% --- Controllability Check ---
-% Controllability matrix: Co = [B, AB]
-Co = ctrb(A, B);
-rank_Co = rank(Co);
+%% Part 2: 3rd-Order Full Electromechanical System (Input: V, Output: x)
+A_full = [0,                        1,  0;
+          2 * params.g / params.x0, 0, -2 * params.g / params.i0;
+          0,                        0, -(params.R + params.Rs) / params.L];
+B_full = [0; 0; 1 / params.L];
+C_full = [1, 0, 0];
 
-disp('--- Controllability Matrix (Co = [B, AB]) ---');
-disp(Co);
-fprintf('Rank of Co = %d\n', rank_Co);
+Co_full = ctrb(A_full, B_full);
+Ob_full = obsv(A_full, C_full);
 
-if rank_Co == size(A, 1)
+fprintf('\n=== 2. FULL ELECTROMECHANICAL SYSTEM (3rd-Order) ===\n');
+disp('--- Controllability Matrix (Co) ---');
+disp(Co_full);
+fprintf('Rank of Co = %d\n', rank(Co_full));
+
+if rank(Co_full) == size(A_full, 1)
     disp('>> System is CONTROLLABLE.');
 else
     disp('>> System is NOT controllable.');
 end
 
-% --- Observability Check ---
-% Observability matrix: Ob = [C; CA]
-Ob = obsv(A, C);
-rank_Ob = rank(Ob);
+disp('--- Observability Matrix (Ob) ---');
+disp(Ob_full);
+fprintf('Rank of Ob = %d\n', rank(Ob_full));
 
-disp('--- Observability Matrix (Ob = [C; CA]) ---');
-disp(Ob);
-fprintf('Rank of Ob = %d\n', rank_Ob);
-
-if rank_Ob == size(A, 1)
+if rank(Ob_full) == size(A_full, 1)
     disp('>> System is OBSERVABLE.');
 else
     disp('>> System is NOT observable.');
 end
-
-% --- Pole Placement Feasibility (Sanity Check) ---
-% If controllable, we can place poles anywhere using state feedback.
-desired_poles = [-10, -20];   % Example desired closed-loop poles
-K_test = place(A, B, desired_poles);
-
-disp('--- State-Feedback Gain for Test Poles [-10, -20] ---');
-disp(K_test);
-
-% Verify closed-loop eigenvalues
-A_cl = A - B * K_test;
-disp('--- Closed-Loop Eigenvalues (Should be -10, -20) ---');
-disp(eig(A_cl));

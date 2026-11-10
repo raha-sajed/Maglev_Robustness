@@ -1,28 +1,49 @@
-function dx = maglev_ode(t, x, i, params)
-    % maglev_ode: Nonlinear dynamics of a magnetic levitation system
+function dx = maglev_ode(t, x, u, params, varargin)
+    % maglev_ode: Nonlinear dynamics of the Quanser Maglev system
     %
-    % Inputs:
-    %   t      - time (scalar, required by ode45 but not used explicitly)
-    %   x      - state vector [position (m); velocity (m/s)]
-    %   i      - input current (A)
-    %   params - structure with fields: m, k, g
-    %
-    % Output:
-    %   dx     - state derivatives [velocity; acceleration]
-    %
-    % Nonlinear ODE:
-    %   dx1 = x2
-    %   dx2 = g - (k/m) * (i^2 / x1^2)
+    % Supports both 2nd-order (mechanical only) and 3rd-order (electromechanical):
+    %   - If length(x) == 2: x = [pos; vel], u = coil current I (A)
+    %   - If length(x) == 3: x = [pos; vel; current], u = coil voltage V (V)
 
-    % Extract parameters
     m = params.m;
     k = params.k;
     g = params.g;
 
-    % State derivatives
-    dx1 = x(2);                              % velocity
-    dx2 = g - (k / m) * (i^2 / x(1)^2);      % acceleration
+    % Prevent division by zero if ball hits the electromagnet (x <= 0)
+    pos = max(x(1), 1e-5);
+    vel = x(2);
 
-    % Return column vector
-    dx = [dx1; dx2];
+    if length(x) == 2
+        % --- 2nd-Order Mechanical Model ---
+        I = u;
+        dx1 = vel;
+        dx2 = g - (k / (2 * m)) * (I^2 / pos^2);
+        dx  = [dx1; dx2];
+    else
+        % --- 3rd-Order Electromechanical Model ---
+        L  = params.L;
+        R  = params.R;
+        Rs = params.Rs;
+        
+        I = x(3);
+        V = u;
+        
+        use_nonlinear_L = true;
+        if ~isempty(varargin)
+            use_nonlinear_L = varargin{1};
+        end
+        
+        % Mechanical dynamics
+        dx1 = vel;
+        dx2 = g - (k / (2 * m)) * (I^2 / pos^2);
+        
+        % Electrical dynamics (RL circuit)
+        if use_nonlinear_L
+            dx3 = -((R + Rs) / L) * I + (k / L) * (vel / pos^2) * I + (1 / L) * V;
+        else
+            dx3 = -((R + Rs) / L) * I + (1 / L) * V;
+        end
+        
+        dx = [dx1; dx2; dx3];
+    end
 end
