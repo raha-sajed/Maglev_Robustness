@@ -46,6 +46,7 @@ params.wb = wb;
 params.Ke = Ke;
 params.tau_e = tau_e;
 
+
 %% Reference and initial conditions
 x_reference = x0;     % Reference position [m]
 
@@ -61,6 +62,11 @@ current_min = 0;      % Minimum physical current [A]
 current_max = 3;      % Maximum physical current [A]
 voltage_min = -24;    % Minimum amplifier voltage [V]
 voltage_max = 24;     % Maximum amplifier voltage [V]
+
+params.current_min = current_min;
+params.current_max = current_max;
+params.voltage_min = voltage_min;
+params.voltage_max = voltage_max;
 
 %% Simulation settings
 t_end = 2;            % Simulation duration [s]
