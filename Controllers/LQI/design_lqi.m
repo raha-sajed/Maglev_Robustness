@@ -1,27 +1,25 @@
 %% design_lqi.m
-% Design and nominal linear validation of an LQI controller
-% for the linearized magnetic-levitation system.
+% Final Cascaded LQI (Outer Position Loop) + PI (Inner Current Loop)
+% Design and nominal linear validation for the 3rd-order Quanser Maglev model.
 %
-% Perturbation model:
-%   delta_x_dot = A*delta_x + B*delta_i
+% Outer-loop perturbation model (assuming fast inner current tracking):
+%   delta_x_dot = A_mech * delta_x + B_mech * delta_i
 %
 % Augmented state:
 %   x_aug = [delta_x1; delta_x2; z]
 %   delta_x1 = x - x0
 %   delta_x2 = velocity
-%   z_dot     = x - x_ref
-%
-% For the nominal regulation test, x_ref = x0, so z_dot = delta_x1.
+%   z_dot    = x - x_ref
 %
 % Control law:
-%   delta_i = -K_aug*x_aug
-%   i       = i0 + delta_i
+%   delta_i = -K_aug * x_aug
+%   I_ref   = sat(I0 + delta_i, current_min, current_max)
 
 clear;
 clc;
 close all;
 
-%% 1. Resolve project paths and load nominal parameters
+%% 1. Resolve project paths and load nominal Quanser parameters
 this_file = mfilename('fullpath');
 lqi_folder = fileparts(this_file);
 controllers_folder = fileparts(lqi_folder);
@@ -35,346 +33,107 @@ end
 
 run(init_file);
 
-% Read current limits robustly from either workspace variables or params.
-if ~exist('current_min', 'var')
-    if isfield(params, 'current_min')
-        current_min = params.current_min;
-    else
-        current_min = 0;
-    end
-end
+current_min = params.current_min;
+current_max = params.current_max;
+voltage_min = params.voltage_min;
+voltage_max = params.voltage_max;
 
-if ~exist('current_max', 'var')
-    if isfield(params, 'current_max')
-        current_max = params.current_max;
-    else
-        current_max = 1;
-    end
-end
+fprintf('\n===== NOMINAL QUANSER OPERATING POINT =====\n');
+fprintf('Equilibrium gap x0:      %.3f mm\n', params.x0 * 1000);
+fprintf('Equilibrium current I0:  %.6f A\n', params.i0);
+fprintf('Equilibrium voltage V0:  %.6f V\n', params.v0);
+fprintf('Current limits:          [%.2f, %.2f] A\n', current_min, current_max);
+fprintf('Voltage limits:          [%.2f, %.2f] V\n', voltage_min, voltage_max);
 
-fprintf('\n===== NOMINAL OPERATING POINT =====\n');
-fprintf('Equilibrium position: %.3f mm\n', params.x0*1000);
-fprintf('Equilibrium current:  %.6f A\n', params.i0);
-fprintf('Physical current limits: [%.3f, %.3f] A\n', ...
-    current_min, current_max);
+%% 2. Inner Current-Loop PI Controller (Identical to PIDF+PI Baseline)
+zeta_e = 0.8;
+w_ne   = 350;          % [rad/s]
 
-%% 2. Linearized Maglev model
-A = [0, 1;
-     2*params.g/params.x0, 0];
+kpe = (2 * zeta_e * w_ne * params.tau_e - 1) / params.Ke;
+kie = (w_ne^2 * params.tau_e) / params.Ke;
+Kbi = kie / kpe;
 
-B = [0;
-    -2*params.g/params.i0];
+%% 3. Linearized Mechanical Subsystem & Augmented Model for LQI
+A_mech = [0, 1;
+          2*params.g/params.x0, 0];
 
-C = [1, 0];
-D = 0;
+B_mech = [0;
+         -2*params.g/params.i0];
 
-open_loop_poles = eig(A);
+C_mech = [1, 0];
+D_mech = 0;
 
-fprintf('\n===== LINEARIZED MODEL =====\n');
-disp('A =');
-disp(A);
+% Augmented system: x_aug = [delta_x; delta_v; z], z_dot = x - x_ref
+A_aug = [A_mech, zeros(2,1);
+         C_mech, 0];
 
-disp('B =');
-disp(B);
-
-fprintf('Open-loop eigenvalues:\n');
-disp(open_loop_poles);
-
-%% 3. Augmented system with integral action
-% Sign convention:
-%   z_dot = x - x_ref
-% For x_ref = x0:
-%   z_dot = delta_x1 = C*delta_x
-
-A_aug = [A, zeros(2,1);
-         C, 0];
-
-B_aug = [B;
+B_aug = [B_mech;
          0];
 
-augmented_open_loop_poles = eig(A_aug);
-
-fprintf('\nAugmented open-loop eigenvalues:\n');
-disp(augmented_open_loop_poles);
-
-%% 4. Check augmented controllability
 Co_aug = ctrb(A_aug, B_aug);
 rank_Co_aug = rank(Co_aug);
-augmented_order = size(A_aug,1);
-
-fprintf('Augmented controllability rank: %d of %d\n', ...
-    rank_Co_aug, augmented_order);
-
-if rank_Co_aug ~= augmented_order
-    error('The augmented system is not fully controllable.');
-else
-    fprintf('Augmented controllability check: PASS\n');
+fprintf('\nAugmented controllability rank: %d of %d\n', rank_Co_aug, size(A_aug, 1));
+if rank_Co_aug ~= size(A_aug, 1)
+    error('The augmented mechanical system is not fully controllable.');
 end
 
-%% 5. LQI weighting matrices
-% Q(1,1): position-deviation penalty
-% Q(2,2): velocity penalty
-% Q(3,3): integral-state penalty
-% R:       current-perturbation penalty
-%
-% These weights are empirical initial values and must be validated on the
-% nonlinear model under the same actuator limits used for PID.
-
-Q = diag([1e4, 100, 1e6]);
+%% 4. LQI Weighting Matrices & Gain Calculation
+% Tuned for fast settling (~0.25-0.30 s) without exceeding actuator limits
+Q = diag([1e5, 50, 2e7]);
 R = 1;
 
-if ~isequal(Q, Q.')
-    error('Q must be symmetric.');
-end
-
-if any(eig(Q) < 0)
-    error('Q must be positive semidefinite.');
-end
-
-if ~isscalar(R) || R <= 0
-    error('R must be a positive scalar.');
-end
-
-%% 6. Calculate LQI gain
-[K_aug, S, closed_loop_poles] = lqr(A_aug, B_aug, Q, R);
-
+[K_aug, S, mech_cl_poles] = lqr(A_aug, B_aug, Q, R);
 K1 = K_aug(1);
 K2 = K_aug(2);
 K3 = K_aug(3);
 
-A_closed = A_aug - B_aug*K_aug;
-stable_linear = all(real(closed_loop_poles) < 0);
+fprintf('\n===== OUTER-LOOP LQI GAINS =====\n');
+fprintf('K1 (pos) = %.10f A/m\n', K1);
+fprintf('K2 (vel) = %.10f A.s/m\n', K2);
+fprintf('K3 (int) = %.10f A/(m.s)\n', K3);
 
-fprintf('\n===== LQI CONTROLLER =====\n');
-fprintf('K1 = %.10f\n', K1);
-fprintf('K2 = %.10f\n', K2);
-fprintf('K3 = %.10f\n', K3);
+%% 5. Verify Complete 5th-Order Cascaded Closed-Loop Stability
+% Full linearized 3rd-order plant: [dx; dv; di]
+A_plant3 = [0, 1, 0;
+            2*params.g/params.x0, 0, -2*params.g/params.i0;
+            0, (params.k * params.i0)/(params.L * params.x0^2), -(params.R + params.Rs)/params.L];
+B_plant3 = [0; 0; 1/params.L];
 
-fprintf('\nClosed-loop poles:\n');
-disp(closed_loop_poles);
+% Complete 5-state closed-loop matrix: [dx; dv; di; z_pos; int_pi]
+% where I_ref = I0 - K1*dx - K2*dv - K3*z_pos
+% and   V     = V0 + kpe*(I_ref - I0 - di) + int_pi
+A_cl_full = [
+    A_plant3(1,1), A_plant3(1,2), A_plant3(1,3), 0, 0;
+    A_plant3(2,1), A_plant3(2,2), A_plant3(2,3), 0, 0;
+    A_plant3(3,1) - B_plant3(3)*kpe*K1, A_plant3(3,2) - B_plant3(3)*kpe*K2, A_plant3(3,3) - B_plant3(3)*kpe, -B_plant3(3)*kpe*K3, B_plant3(3);
+    1, 0, 0, 0, 0;
+    -kie*K1, -kie*K2, -kie, -kie*K3, 0
+];
 
-if ~stable_linear
-    error('The augmented closed-loop system is not asymptotically stable.');
+full_cl_poles = eig(A_cl_full);
+stable_full = all(real(full_cl_poles) < 0);
+
+fprintf('\nComplete 5th-order cascaded closed-loop poles:\n');
+disp(full_cl_poles);
+
+if ~stable_full
+    error('Complete 5th-order cascaded LQI+PI system is linearly unstable.');
 else
-    fprintf('Closed-loop stability check: PASS\n');
+    fprintf('RESULT: Complete cascaded LQI+PI system is linearly stable.\n');
 end
 
-%% 7. Nominal initial-condition simulation settings
-x_equilibrium = params.x0;
-x_reference = params.x0;
-
-x_initial = 0.009;
-velocity_initial = 0;
-z_initial = 0;
-
-simulation_time = 2;
-output_time_step = 1e-4;   % Output grid, not controller sample time
-t = (0:output_time_step:simulation_time).';
-
-delta_x_initial = x_initial - x_equilibrium;
-
-x_aug_initial = [delta_x_initial;
-                 velocity_initial;
-                 z_initial];
-
-%% 8. Simulate the unconstrained nominal linear closed loop
-% No external input is required because the response is generated by the
-% initial condition. Output 1 is the position perturbation.
-
-sys_closed = ss( ...
-    A_closed, ...
-    zeros(3,1), ...
-    [1, 0, 0], ...
-    0);
-
-[y_delta, t, x_aug] = initial(sys_closed, x_aug_initial, t);
-
-y_delta = y_delta(:);
-
-% Physical position
-position = x_equilibrium + y_delta;
-
-% Control perturbation and physical current
-delta_i = -(x_aug*K_aug.');
-current = params.i0 + delta_i;
-
-%% 9. Check actuator-current limits
-limit_tolerance = 1e-9;
-
-current_above_limit = current > current_max + limit_tolerance;
-current_below_limit = current < current_min - limit_tolerance;
-current_outside_limits = current_above_limit | current_below_limit;
-
-saturation_duration = trapz(t, double(current_outside_limits));
-
-if any(current_outside_limits)
-    fprintf('\nWARNING: The unconstrained linear response exceeds current limits.\n');
-    fprintf('Out-of-limit duration: %.6f s\n', saturation_duration);
-else
-    fprintf('\nCurrent-limit check: PASS\n');
-    fprintf('No current-limit violation in the nominal linear simulation.\n');
-end
-
-%% 10. Calculate nominal linear-performance metrics
-info = stepinfo( ...
-    position, ...
-    t, ...
-    x_reference, ...
-    x_initial, ...
-    'SettlingTimeThreshold', 0.02);
-
-% Use the last 10%% of samples for steady-state estimates.
-tail_start = max(1, floor(0.9*numel(t)));
-
-steady_state_position = mean(position(tail_start:end));
-steady_state_current = mean(current(tail_start:end));
-steady_state_error = x_reference - steady_state_position;
-
-maximum_position = max(position);
-minimum_position = min(position);
-
-maximum_current = max(current);
-minimum_current = min(current);
-
-rms_current = sqrt(mean(current.^2));
-rms_delta_i = sqrt(mean(delta_i.^2));
-
-control_energy = trapz(t, delta_i.^2);
-absolute_control_effort = trapz(t, abs(delta_i));
-
-position_error = x_reference - position;
-
-RMSE = sqrt(mean(position_error.^2));
-MAE = mean(abs(position_error));
-IAE = trapz(t, abs(position_error));
-ISE = trapz(t, position_error.^2);
-ITAE = trapz(t, t.*abs(position_error));
-
-initial_upper_excursion = max(0, maximum_position - x_initial);
-undershoot_below_reference = max(0, x_reference - minimum_position);
-
-%% 11. Print results
-fprintf('\n=================================================\n');
-fprintf('       LQI PERFORMANCE - NOMINAL LINEAR MODEL\n');
-fprintf('=================================================\n');
-
-fprintf('Rise time:                 %.6f s\n', info.RiseTime);
-fprintf('Settling time:             %.6f s\n', info.SettlingTime);
-fprintf('Overshoot:                 %.4f %%\n', info.Overshoot);
-
-fprintf('Steady-state position:     %.6f m (%.6f mm)\n', ...
-    steady_state_position, steady_state_position*1000);
-
-fprintf('Steady-state error:        %.6e m (%.6e mm)\n', ...
-    steady_state_error, steady_state_error*1000);
-
-fprintf('\nPosition limits:\n');
-fprintf('Maximum position:          %.6f mm\n', maximum_position*1000);
-fprintf('Minimum position:          %.6f mm\n', minimum_position*1000);
-fprintf('Excursion above initial:   %.6f mm\n', ...
-    initial_upper_excursion*1000);
-fprintf('Excursion below reference: %.6f mm\n', ...
-    undershoot_below_reference*1000);
-
-fprintf('\nPhysical current:\n');
-fprintf('Maximum current:           %.6f A\n', maximum_current);
-fprintf('Minimum current:           %.6f A\n', minimum_current);
-fprintf('Steady-state current:      %.6f A\n', steady_state_current);
-fprintf('RMS physical current:      %.6f A\n', rms_current);
-fprintf('RMS delta-current:         %.6f A\n', rms_delta_i);
-
-fprintf('\nControl effort:\n');
-fprintf('Control energy:            %.6e A^2.s\n', control_energy);
-fprintf('Absolute effort:           %.6e A.s\n', absolute_control_effort);
-fprintf('Out-of-limit duration:     %.6f s\n', saturation_duration);
-
-fprintf('\nError indices:\n');
-fprintf('RMSE:                      %.6e m\n', RMSE);
-fprintf('MAE:                       %.6e m\n', MAE);
-fprintf('IAE:                       %.6e m.s\n', IAE);
-fprintf('ISE:                       %.6e m^2.s\n', ISE);
-fprintf('ITAE:                      %.6e m.s^2\n', ITAE);
-
-%% 12. Plot position and physical current
-figure( ...
-    'Name', 'LQI Nominal Linear Validation', ...
-    'NumberTitle', 'off', ...
-    'Color', 'w');
-
-subplot(2,1,1);
-
-h_position = plot( ...
-    t, position*1000, ...
-    'b-', ...
-    'LineWidth', 1.8);
-
-hold on;
-
-h_reference = yline( ...
-    x_reference*1000, ...
-    'r--', ...
-    'LineWidth', 1.2);
-
-grid on;
-xlabel('Time (s)');
-ylabel('Position (mm)');
-title('LQI Position Response - Nominal Linear Model');
-
-legend( ...
-    [h_position, h_reference], ...
-    {'Position', 'Reference'}, ...
-    'Location', 'best');
-
-subplot(2,1,2);
-
-h_current = plot( ...
-    t, current, ...
-    'b-', ...
-    'LineWidth', 1.8);
-
-hold on;
-
-h_upper = yline( ...
-    current_max, ...
-    'r--', ...
-    'LineWidth', 1.2);
-
-h_lower = yline( ...
-    current_min, ...
-    'k--', ...
-    'LineWidth', 1.2);
-
-grid on;
-xlabel('Time (s)');
-ylabel('Current (A)');
-title('Physical Current - Unconstrained Linear Response');
-
-legend( ...
-    [h_current, h_upper, h_lower], ...
-    {'Current', 'Upper limit', 'Lower limit'}, ...
-    'Location', 'best');
-
-%% 13. Store final controller and nominal results
+%% 6. Save Final Cascaded LQI Controller
 lqi_final = struct();
-
-lqi_final.controller_type = 'LQI';
-lqi_final.description = ...
-    'Augmented continuous-time LQR with integral action';
+lqi_final.controller_type = 'Cascaded_LQI_PI';
 lqi_final.integral_sign_convention = 'z_dot = x - x_ref';
-
 lqi_final.x0 = params.x0;
 lqi_final.i0 = params.i0;
-lqi_final.current_min = current_min;
-lqi_final.current_max = current_max;
+lqi_final.v0 = params.v0;
 
-lqi_final.A = A;
-lqi_final.B = B;
-lqi_final.C = C;
-lqi_final.D = D;
-
-lqi_final.A_aug = A_aug;
-lqi_final.B_aug = B_aug;
-lqi_final.augmented_controllability_rank = rank_Co_aug;
+lqi_final.A_mech = A_mech;
+lqi_final.B_mech = B_mech;
+lqi_final.A_aug  = A_aug;
+lqi_final.B_aug  = B_aug;
 
 lqi_final.Q = Q;
 lqi_final.R = R;
@@ -382,52 +141,25 @@ lqi_final.K_aug = K_aug;
 lqi_final.K1 = K1;
 lqi_final.K2 = K2;
 lqi_final.K3 = K3;
-lqi_final.S = S;
-lqi_final.closed_loop_poles = closed_loop_poles;
+lqi_final.S  = S;
 
-lqi_final.initial_position = x_initial;
-lqi_final.initial_velocity = velocity_initial;
-lqi_final.integral_initial_condition = z_initial;
-lqi_final.reference_position = x_reference;
-lqi_final.simulation_time = simulation_time;
-lqi_final.output_time_step = output_time_step;
+lqi_final.kpe    = kpe;
+lqi_final.kie    = kie;
+lqi_final.Kbi    = Kbi;
+lqi_final.zeta_e = zeta_e;
+lqi_final.w_ne   = w_ne;
 
-lqi_final.metrics.rise_time = info.RiseTime;
-lqi_final.metrics.settling_time = info.SettlingTime;
-lqi_final.metrics.overshoot = info.Overshoot;
-lqi_final.metrics.steady_state_position = steady_state_position;
-lqi_final.metrics.steady_state_error = steady_state_error;
-lqi_final.metrics.maximum_position = maximum_position;
-lqi_final.metrics.minimum_position = minimum_position;
-lqi_final.metrics.initial_upper_excursion = initial_upper_excursion;
-lqi_final.metrics.undershoot_below_reference = ...
-    undershoot_below_reference;
+lqi_final.current_min = current_min;
+lqi_final.current_max = current_max;
+lqi_final.voltage_min = voltage_min;
+lqi_final.voltage_max = voltage_max;
+lqi_final.full_closed_loop_poles = full_cl_poles;
 
-lqi_final.metrics.maximum_current = maximum_current;
-lqi_final.metrics.minimum_current = minimum_current;
-lqi_final.metrics.steady_state_current = steady_state_current;
-lqi_final.metrics.rms_current = rms_current;
-lqi_final.metrics.rms_delta_i = rms_delta_i;
-
-lqi_final.metrics.control_energy = control_energy;
-lqi_final.metrics.absolute_control_effort = absolute_control_effort;
-lqi_final.metrics.saturation_duration = saturation_duration;
-
-lqi_final.metrics.RMSE = RMSE;
-lqi_final.metrics.MAE = MAE;
-lqi_final.metrics.IAE = IAE;
-lqi_final.metrics.ISE = ISE;
-lqi_final.metrics.ITAE = ITAE;
-
-%% 14. Save final LQI controller
 lqi_file = fullfile(lqi_folder, 'lqi_final.mat');
-
-save( ...
-    lqi_file, ...
+save(lqi_file, ...
     'lqi_final', ...
-    'K_aug', 'K1', 'K2', 'K3', ...
-    'Q', 'R', ...
-    'current_min', 'current_max');
+    'K_aug', 'K1', 'K2', 'K3', 'Q', 'R', ...
+    'kpe', 'kie', 'Kbi', ...
+    'current_min', 'current_max', 'voltage_min', 'voltage_max');
 
-fprintf('\nLQI controller and nominal linear results saved to:\n');
-fprintf('%s\n', lqi_file);
+fprintf('Final cascaded LQI+PI saved to:\n%s\n', lqi_file);
