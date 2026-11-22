@@ -113,11 +113,12 @@ v_sat   = min(max(v_unsat, voltage_min), voltage_max);
 d_int_pi = kie * e_cur + Kbi * (v_sat - v_unsat);
 
 % 3. Nonlinear Electromechanical Plant (with variable inductance L(x))
-pos = max(x, 1e-5);
-dx  = v;
-dv  = params.g - (params.k / (2 * params.m)) * (i_coil^2 / pos^2);
-di  = -((params.R + params.Rs) / params.L) * i_coil + ...
-      (params.k / params.L) * (v / pos^2) * i_coil + (1 / params.L) * v_sat;
+pos   = max(x, 1e-5);
+L_eff = params.L + params.k / pos;
+dx    = v;
+dv    = params.g - (params.k / (2 * params.m)) * (i_coil^2 / pos^2);
+di    = (-(params.R + params.Rs) * i_coil + ...
+         (params.k / params.L) * (v / pos^2) * i_coil + v_sat) / L_eff;
 
 dX = [dx; dv; di; d_df; d_int_pid; d_int_pi];
 end

@@ -3647,3 +3647,11 @@ the first through page 13. Their plant/observer/controller structures differ fro
 ours; they are reading references, not direct validation of our implementation.
 No completion percentage, defense acceptance, publication claim or unrecorded
 performance result is inferred from the learning discussion or this log update.
+
+### Updated Nonlinear Cascaded PID+PI Metrics & Plot Review (20 November 2026)
+Recorded full nonlinear cascaded PID+PI metrics and exported the four-panel response figure (`Nonlinear Quanser Maglev Response with Cascaded PID+PI Controller`, covering position, position error, coil current with $I_{\text{ref}}$ and $I_{\text{actual}}$, and coil voltage across $0\text{--}2\text{ s}$ from $x(0) = 7\text{ mm}$ to $x_{\text{ref}} = 6\text{ mm}$):
+
+- **Steady-state & position:** Steady-state position $= 6.0000\text{ mm}$ ($0.006000\text{ m}$), steady-state error $= 4.662376\times10^{-12}\text{ m}$ ($0.000000\text{ mm}$), maximum position $= 7.0328\text{ mm}$ (excursion above initial $= 0.0328\text{ mm}$), minimum position $= 5.6583\text{ mm}$ (excursion below target $= 0.3417\text{ mm}$).
+- **Time-domain response:** Rise time $= 0.042492\text{ s}$, settling time $= 0.292024\text{ s}$, overshoot $= 34.17\%$.
+- **Actuator signals:** Steady-state current $= 0.857627\text{ A}$ (range $[0.803621, 1.127202]\text{ A}$, current saturation duration $= 0.000000\text{ s}$); steady-state voltage $= 9.433901\text{ V}$ (range $[5.899074, 24.000000]\text{ V}$, voltage saturation duration $= 0.007794\text{ s}$).
+- **Effort & error indices:** $\text{RMS }\Delta i = 0.025852\text{ A}$, $\text{RMS }\Delta v = 0.980258\text{ V}$, control energy $= 1.336627\times10^{-3}\text{ A}^2\cdot\text{s}$, $\text{IAE} = 8.682430\times10^{-5}$, $\text{ISE} = 4.406077\times10^{-8}$, $\text{ITAE} = 8.620817\times10^{-6}$.
