@@ -123,7 +123,7 @@ accel_command_out = ...
 
 x_safe = max(x_scalar, 1e-6);
 radicand_out = ...
-    (m*(x_safe*x_safe)/k)*accel_command_out;
+    (2.0 * m * (x_safe * x_safe) / k) * accel_command_out;
 
 if radicand_out <= 0.0
     i_cmd = 0.0;

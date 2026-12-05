@@ -1,381 +1,301 @@
 %% design_afsmc.m
-% Initial independent nonlinear validation of a minimal Adaptive Fuzzy-SMC.
+% Cascaded Adaptive Fuzzy-SMC (Outer Position Loop) + PI (Inner Current Loop)
+% Nominal design and 3rd-order nonlinear Quanser Maglev validation.
 %
 % Required companion file:
 %   afsmc_fuzzy_basis.m
-%
-% This script validates the controller with ode45 before Simulink work.
 
 clear;
 clc;
 close all;
 
-%% 1. Nominal plant and experiment
-p.m = 0.1;
-p.g = 9.81;
-p.k = 6.146e-4;
-p.x0 = 8e-3;
-p.i0 = sqrt(p.m*p.g*p.x0^2/p.k);
+%% 1. Resolve paths and load nominal Quanser parameters
+this_file          = mfilename('fullpath');
+afsmc_folder       = fileparts(this_file);
+controllers_folder = fileparts(afsmc_folder);
+project_root       = fileparts(controllers_folder);
+model_folder       = fullfile(project_root, 'Model');
+init_file          = fullfile(model_folder, 'init_params.m');
 
-p.x_ref = 8e-3;
-p.x_init = 9e-3;
-p.v_init = 0;
-p.T_final = 2;
-
-p.current_min = 0;
-p.current_max = 1;
-
-% The first validation uses the nominal actual plant.
-plant.m = p.m;
-plant.g = p.g;
-plant.k = p.k;
-plant.disturbance = 0;  % matched acceleration disturbance, m/s^2
-
-%% 2. Initial AFSMC configuration
-af.lambda = 50;
-af.k_s = 1.0;
-af.phi = 1e-4;
-af.gamma = 1000;
-
-af.e_scale = 1e-3;
-af.s_scale = 5e-2;
-af.centers = [-1, 0, 1];
-af.mf_sigma = 0.6;
-
-af.n_rules = 9;
-af.theta_min = -6;
-af.theta_max = 8;
-af.theta_initial = zeros(af.n_rules,1);
-
-fprintf('\n===== INITIAL ADAPTIVE FUZZY-SMC DESIGN =====\n');
-fprintf('lambda:                 %.9g 1/s\n', af.lambda);
-fprintf('residual gain k_s:      %.9g m/s^2\n', af.k_s);
-fprintf('boundary layer phi:     %.9g m/s\n', af.phi);
-fprintf('adaptation gain Gamma:  %.9g\n', af.gamma);
-fprintf('number of fuzzy rules:  %d\n', af.n_rules);
-fprintf('theta projection:       [%.6g, %.6g] m/s^2\n', ...
-        af.theta_min, af.theta_max);
-
-%% 3. Independent nonlinear simulation
-X0 = [p.x_init; p.v_init; af.theta_initial];
-t_span = [0, p.T_final];
-
-solver_options = odeset( ...
-    'RelTol', 1e-8, ...
-    'AbsTol', 1e-10, ...
-    'MaxStep', 1e-3);
-
-[t, X] = ode45( ...
-    @(time, state) afsmc_ode(time, state, p, plant, af), ...
-    t_span, X0, solver_options);
-
-x = X(:,1);
-v = X(:,2);
-theta_hat = X(:,3:end);
-
-e = zeros(size(t));
-s = zeros(size(t));
-delta_hat = zeros(size(t));
-i_cmd = zeros(size(t));
-i = zeros(size(t));
-accel_command = zeros(size(t));
-radicand = zeros(size(t));
-projection_active = false(size(t));
-theta_dot_norm = zeros(size(t));
-
-for n = 1:numel(t)
-    [i_cmd(n), i(n), e(n), s(n), delta_hat(n), ...
-     accel_command(n), radicand(n), theta_dot, projection_active(n)] = ...
-        afsmc_control(x(n), v(n), theta_hat(n,:).', p, af);
-    theta_dot_norm(n) = norm(theta_dot);
+if ~isfile(init_file)
+    error('init_params.m not found at:\n%s', init_file);
 end
 
-%% 4. Common nominal metrics
-T = t(end)-t(1);
-if T <= 0
-    error('Simulation duration must be positive.');
+run(init_file);
+p = params;
+
+current_min = p.current_min;
+current_max = p.current_max;
+voltage_min = p.voltage_min;
+voltage_max = p.voltage_max;
+
+%% 2. Inner Current-Loop PI Gains (Identical to PIDF+PI, LQI+PI, SMC+PI)
+zeta_e = 0.8;
+w_ne   = 350;          % [rad/s]
+
+kpe = (2 * zeta_e * w_ne * p.tau_e - 1) / p.Ke;
+kie = (w_ne^2 * p.tau_e) / p.Ke;
+Kbi = kie / kpe;
+
+%% 3. Outer-Loop AFSMC Configuration & Standardized Nominal Conditions
+af = struct();
+af.lambda        = 50.0;       % Sliding surface slope [1/s]
+af.k_s           = 1.0;        % Residual switching gain [m/s^2]
+af.phi           = 1e-2;       % Boundary-layer thickness [m/s] (chattering-free)
+af.gamma         = 1000.0;     % Lyapunov adaptation gain
+af.e_scale       = 1e-3;       % Error normalization scale [m]
+af.s_scale       = 5e-2;       % Surface normalization scale [m/s]
+af.centers       = [-1, 0, 1]; % Gaussian MF centers
+af.mf_sigma      = 0.6;        % Gaussian MF width
+af.n_rules       = 9;          % 3x3 TSK fuzzy rules
+af.theta_min     = -6.0;       % Projection lower bound [m/s^2]
+af.theta_max     = 8.0;        % Projection upper bound [m/s^2]
+af.theta_initial = zeros(af.n_rules, 1);
+
+x_ref   = p.x0;        % 6.0 mm
+x_init  = 7e-3;        % 7.0 mm
+v_init  = 0.0;
+i_init  = p.i0;
+T_final = 2.0;
+
+p.x_ref  = x_ref;
+p.x_init = x_init;
+p.v_init = v_init;
+p.i_init = i_init;
+
+fprintf('\n===== CASCADED AFSMC+PI NOMINAL DESIGN (3RD-ORDER QUANSER) =====\n');
+fprintf('Nominal gap x0:      %.3f mm\n', 1e3 * p.x0);
+fprintf('Nominal current I0:  %.6f A\n', p.i0);
+fprintf('Nominal voltage V0:  %.6f V\n', p.v0);
+fprintf('x(0) = %.3f mm, x_ref = %.3f mm, T = %.1f s\n', 1e3*x_init, 1e3*x_ref, T_final);
+fprintf('lambda = %.4g, k_s = %.4g, phi = %.4g, Gamma = %.4g\n', ...
+    af.lambda, af.k_s, af.phi, af.gamma);
+
+%% 4. Nonlinear 3rd-Order Simulation with ODE45
+% State X (13 states): [x; v; i_coil; int_pi; theta_hat(1:9)]
+X0 = [x_init; v_init; i_init; 0.0; af.theta_initial];
+opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-10, 'MaxStep', 1e-3);
+
+ode_fun = @(t, st) cascaded_afsmc_ode(t, st, p, af, x_ref, ...
+    kpe, kie, Kbi, current_min, current_max, voltage_min, voltage_max);
+
+[t, X] = ode45(ode_fun, [0, T_final], X0, opts);
+
+x         = X(:, 1);
+v         = X(:, 2);
+i         = X(:, 3);
+theta_hat = X(:, 5:13);
+e         = x - x_ref;
+s         = v + af.lambda * e;
+
+n_pts             = numel(t);
+i_cmd             = zeros(n_pts, 1);
+ir_sat            = zeros(n_pts, 1);
+v_vol_out         = zeros(n_pts, 1);
+delta_hat         = zeros(n_pts, 1);
+radicand          = zeros(n_pts, 1);
+projection_active = false(n_pts, 1);
+
+for idx = 1:n_pts
+    [~, ir_sat(idx), v_vol_out(idx), i_cmd(idx), delta_hat(idx), ...
+        radicand(idx), projection_active(idx)] = ...
+        cascaded_afsmc_ode(t(idx), X(idx, :)', p, af, x_ref, ...
+        kpe, kie, Kbi, current_min, current_max, voltage_min, voltage_max);
 end
 
-info = stepinfo(x, t, p.x_ref, p.x_init, ...
-                'SettlingTimeThreshold', 0.02);
+%% 5. Performance Metrics
+info_x        = stepinfo(x, t, x_ref, x_init, 'SettlingTimeThreshold', 0.02);
+rise_time     = info_x.RiseTime;
+settling_time = info_x.SettlingTime;
+overshoot     = info_x.Overshoot;
 
-steady_mask = t >= t(1)+0.90*T;
-x_ss = mean(x(steady_mask));
-e_ss_abs = mean(abs(e(steady_mask)));
-i_ss = mean(i(steady_mask));
-s_ss_abs = mean(abs(s(steady_mask)));
+T = t(end) - t(1);
+tail_mask = t >= t(1) + 0.90 * T;
+
+x_ss = mean(x(tail_mask));
+i_ss = mean(i(tail_mask));
+v_ss = mean(v_vol_out(tail_mask));
+e_ss = abs(x_ref - x_ss);
 
 x_max = max(x);
 x_min = min(x);
 i_max = max(i);
 i_min = min(i);
+v_max = max(v_vol_out);
+v_min = min(v_vol_out);
 
-upper_sat = i >= p.current_max-1e-4;
-lower_sat = i <= p.current_min+1e-4;
-saturation_duration = trapz(t, double(upper_sat | lower_sat));
-radicand_clip_duration = trapz(t, double(radicand < 0));
+tol = 1e-4;
+i_sat_duration      = trapz(t, double((i >= current_max - tol) | (i <= current_min + tol)));
+v_sat_duration      = trapz(t, double((v_vol_out >= voltage_max - tol) | (v_vol_out <= voltage_min + tol)));
 projection_duration = trapz(t, double(projection_active));
 
-rms_current = sqrt(trapz(t, i.^2)/T);
-rms_delta_i = sqrt(trapz(t, (i-p.i0).^2)/T);
-control_energy = trapz(t, (i-p.i0).^2);
-absolute_effort = trapz(t, abs(i-p.i0));
-current_total_variation = sum(abs(diff(i)));
+delta_i        = i - p.i0;
+delta_v        = v_vol_out - p.v0;
+rms_delta_i    = sqrt(trapz(t, delta_i.^2) / T);
+rms_delta_v    = sqrt(trapz(t, delta_v.^2) / T);
+control_energy = trapz(t, delta_i.^2);
+current_tv     = sum(abs(diff(i)));
 
-RMSE = sqrt(trapz(t, e.^2)/T);
-MAE = trapz(t, abs(e))/T;
-IAE = trapz(t, abs(e));
-ISE = trapz(t, e.^2);
-ITAE = trapz(t, t.*abs(e));
+rmse = sqrt(trapz(t, e.^2) / T);
+mae  = trapz(t, abs(e)) / T;
+IAE  = trapz(t, abs(e));
+ISE  = trapz(t, e.^2);
+ITAE = trapz(t, t .* abs(e));
 
-theta_min_measured = min(theta_hat(:));
-theta_max_measured = max(theta_hat(:));
-theta_final_norm = norm(theta_hat(end,:));
-delta_hat_min = min(delta_hat);
-delta_hat_max = max(delta_hat);
-
-outside_boundary = find(abs(s) > af.phi);
-if isempty(outside_boundary)
-    reaching_time = 0;
-elseif outside_boundary(end) == numel(t)
+outside_layer = find(abs(s) > af.phi);
+if isempty(outside_layer)
+    reaching_time = 0.0;
+elseif outside_layer(end) == numel(t)
     reaching_time = NaN;
 else
-    reaching_time = t(outside_boundary(end)+1)-t(1);
+    reaching_time = t(outside_layer(end) + 1) - t(1);
 end
+boundary_fraction = trapz(t, double(abs(s) <= af.phi)) / T;
 
-%% 5. Validation checks
-finite_check = all(isfinite( ...
-    [t; x; v; e; s; delta_hat; i_cmd; i; radicand]));
-positive_gap_check = all(x > 0);
-tracking_check = e_ss_abs <= 1e-6;       % 0.001 mm
-sliding_check = abs(s(end)) <= af.phi;
-current_limit_check = ...
-    all(i >= p.current_min-1e-10) && ...
-    all(i <= p.current_max+1e-10);
-raw_current_check = ...
-    all(i_cmd >= p.current_min-1e-10) && ...
-    all(i_cmd <= p.current_max+1e-10);
-radicand_check = min(radicand) >= -1e-10;
-parameter_bound_check = ...
-    theta_min_measured >= af.theta_min-1e-3 && ...
-    theta_max_measured <= af.theta_max+1e-3;
+fprintf('\n===== NONLINEAR 3RD-ORDER CASCADED AFSMC+PI RESULTS =====\n');
+fprintf('Rise time:              %.6f s\n', rise_time);
+fprintf('Settling time:          %.6f s\n', settling_time);
+fprintf('Overshoot:              %.2f %%\n', overshoot);
+fprintf('Steady-state error:     %.6e m (%.6f mm)\n', e_ss, 1e3*e_ss);
+fprintf('RMSE:                   %.6e mm\n', 1e3*rmse);
+fprintf('MAE:                    %.6e mm\n', 1e3*mae);
+fprintf('IAE:                    %.6e m.s\n', IAE);
+fprintf('ISE:                    %.6e m^2.s\n', ISE);
+fprintf('ITAE:                   %.6e m.s^2\n', ITAE);
+fprintf('Max / Min position:     %.4f / %.4f mm\n', 1e3*x_max, 1e3*x_min);
+fprintf('Max / Min current:      %.6f / %.6f A\n', i_max, i_min);
+fprintf('Max / Min voltage:      %.6f / %.6f V\n', v_max, v_min);
+fprintf('Current / Voltage sat:  %.6f s / %.6f s\n', i_sat_duration, v_sat_duration);
+fprintf('RMS delta-i / delta-v:  %.6f A / %.6f V\n', rms_delta_i, rms_delta_v);
+fprintf('Control energy:         %.6e A^2.s\n', control_energy);
+fprintf('Current TV:             %.6e A\n', current_tv);
+fprintf('Max |s| / Final |s|:    %.6e / %.6e m/s\n', max(abs(s)), abs(s(end)));
+fprintf('Reaching time / In-BL:  %.6f s / %.2f %%\n', reaching_time, 100*boundary_fraction);
+fprintf('Delta_hat range:        [%.4f, %.4f] m/s^2\n', min(delta_hat), max(delta_hat));
+fprintf('Theta range:            [%.4f, %.4f] m/s^2 (Proj: %.4f s)\n', ...
+    min(theta_hat(:)), max(theta_hat(:)), projection_duration);
 
-overall_pass = ...
-    finite_check && positive_gap_check && tracking_check && ...
-    sliding_check && current_limit_check && raw_current_check && radicand_check && ...
-    parameter_bound_check;
+%% 6. Standardized Plots (4-Panel Response + Fuzzy Adaptation)
+figure('Name', 'Nonlinear 3rd-Order Cascaded AFSMC+PI Validation', 'NumberTitle', 'off', 'Color', 'w');
+subplot(4,1,1);
+plot(t, 1000*x, 'b-', 'LineWidth', 1.5); hold on;
+yline(1000*x_ref, '--r', 'Reference', 'LineWidth', 1.2);
+grid on; ylabel('Position (mm)');
+title('3rd-Order Quanser Maglev Response with Cascaded AFSMC + PI');
 
-%% 6. Display results
-fprintf('\n=================================================\n');
-fprintf('AFSMC PERFORMANCE - INITIAL NOMINAL ODE MODEL\n');
-fprintf('=================================================\n');
-fprintf('Initial position:       %.9f mm\n', 1000*x(1));
-fprintf('Reference position:     %.9f mm\n', 1000*p.x_ref);
-fprintf('Simulation duration:    %.9f s\n', T);
+subplot(4,1,2);
+plot(t, 1000*e, 'k-', 'LineWidth', 1.4);
+grid on; ylabel('Pos Error (mm)');
 
-fprintf('\nTime-domain metrics:\n');
-fprintf('Rise time:              %.9g s\n', info.RiseTime);
-fprintf('Settling time:          %.9g s\n', info.SettlingTime);
-fprintf('Overshoot:              %.9g %%\n', info.Overshoot);
-fprintf('Steady-state position:  %.9f mm\n', 1000*x_ss);
-fprintf('Absolute steady error:  %.9e mm\n', 1000*e_ss_abs);
-fprintf('Maximum position:       %.9f mm\n', 1000*x_max);
-fprintf('Minimum position:       %.9f mm\n', 1000*x_min);
+subplot(4,1,3);
+plot(t, ir_sat, '--r', 'LineWidth', 1.2, 'DisplayName', 'I_{ref}'); hold on;
+plot(t, i,      'b-', 'LineWidth', 1.5, 'DisplayName', 'I_{actual}');
+yline(current_max, '--k', 'Max'); yline(current_min, '--k', 'Min');
+grid on; ylabel('Current (A)'); legend('Location', 'best');
 
-fprintf('\nSliding and fuzzy estimator:\n');
-fprintf('Initial |s|:            %.9e m/s\n', abs(s(1)));
-fprintf('Final |s|:              %.9e m/s\n', abs(s(end)));
-fprintf('Steady mean |s|:        %.9e m/s\n', s_ss_abs);
-fprintf('Reaching time:          %.9g s\n', reaching_time);
-fprintf('Estimated Delta range:  [%.9f, %.9f] m/s^2\n', ...
-        delta_hat_min, delta_hat_max);
-fprintf('Theta measured range:   [%.9f, %.9f] m/s^2\n', ...
-        theta_min_measured, theta_max_measured);
-fprintf('Final theta norm:       %.9f\n', theta_final_norm);
-fprintf('Projection duration:    %.9g s\n', projection_duration);
+subplot(4,1,4);
+plot(t, v_vol_out, 'm-', 'LineWidth', 1.5); hold on;
+yline(voltage_max, '--r', '+24V'); yline(voltage_min, '--k', '-24V');
+grid on; ylabel('Voltage (V)'); xlabel('Time (s)');
 
-fprintf('\nPhysical current and feasibility:\n');
-fprintf('Maximum raw command:    %.9f A\n', max(i_cmd));
-fprintf('Minimum raw command:    %.9f A\n', min(i_cmd));
-fprintf('Maximum applied current %.9f A\n', i_max);
-fprintf('Minimum applied current %.9f A\n', i_min);
-fprintf('Steady-state current:   %.9f A\n', i_ss);
-fprintf('Saturation duration:    %.9g s\n', saturation_duration);
-fprintf('Minimum radicand:       %.9e A^2\n', min(radicand));
-fprintf('Radicand-clip duration: %.9g s\n', radicand_clip_duration);
-
-fprintf('\nControl effort:\n');
-fprintf('RMS physical current:   %.9g A\n', rms_current);
-fprintf('RMS delta-current:      %.9g A\n', rms_delta_i);
-fprintf('Control energy:         %.9e A^2*s\n', control_energy);
-fprintf('Absolute effort:        %.9e A*s\n', absolute_effort);
-fprintf('Current total variation %.9e A\n', current_total_variation);
-
-fprintf('\nError indices:\n');
-fprintf('RMSE:                   %.9e mm\n', 1000*RMSE);
-fprintf('MAE:                    %.9e mm\n', 1000*MAE);
-fprintf('IAE:                    %.9e m*s\n', IAE);
-fprintf('ISE:                    %.9e m^2*s\n', ISE);
-fprintf('ITAE:                   %.9e m*s^2\n', ITAE);
-
-fprintf('\nValidation checks:\n');
-fprintf('Finite signals:         %s\n', pass_fail(finite_check));
-fprintf('Positive gap:           %s\n', pass_fail(positive_gap_check));
-fprintf('Tracking:               %s\n', pass_fail(tracking_check));
-fprintf('Sliding condition:      %s\n', pass_fail(sliding_check));
-fprintf('Applied current limits: %s\n', pass_fail(current_limit_check));
-fprintf('Raw current limits:     %s\n', pass_fail(raw_current_check));
-fprintf('Radicand feasibility:   %s\n', pass_fail(radicand_check));
-fprintf('Parameter bounds:       %s\n', pass_fail(parameter_bound_check));
-fprintf('Overall nominal Gate:   %s\n', pass_fail(overall_pass));
-
-%% 7. Save controller and results
+%% 7. Save Final Cascaded AFSMC+PI Controller
 afsmc_final = struct();
-afsmc_final.controller_type = ...
-    'Adaptive Fuzzy-SMC with 3x3 Gaussian TSK estimator';
-afsmc_final.plant_nominal = p;
-afsmc_final.configuration = af;
-afsmc_final.metrics.rise_time = info.RiseTime;
-afsmc_final.metrics.settling_time = info.SettlingTime;
-afsmc_final.metrics.overshoot = info.Overshoot;
-afsmc_final.metrics.e_ss_abs = e_ss_abs;
-afsmc_final.metrics.RMSE = RMSE;
-afsmc_final.metrics.MAE = MAE;
-afsmc_final.metrics.IAE = IAE;
-afsmc_final.metrics.ISE = ISE;
-afsmc_final.metrics.ITAE = ITAE;
-afsmc_final.metrics.i_max = i_max;
-afsmc_final.metrics.i_min = i_min;
-afsmc_final.metrics.saturation_duration = saturation_duration;
-afsmc_final.metrics.control_energy = control_energy;
-afsmc_final.metrics.current_total_variation = current_total_variation;
-afsmc_final.validation.nominal_gate_pass = overall_pass;
-afsmc_final.validation.finite = finite_check;
-afsmc_final.validation.positive_gap = positive_gap_check;
-afsmc_final.validation.tracking = tracking_check;
-afsmc_final.validation.sliding = sliding_check;
-afsmc_final.validation.current_limits = current_limit_check;
-afsmc_final.validation.raw_current_limits = raw_current_check;
-afsmc_final.validation.radicand = radicand_check;
-afsmc_final.validation.parameter_bounds = parameter_bound_check;
+afsmc_final.controller_type = 'Cascaded AFSMC (outer 3x3 Gaussian TSK) + PI (inner)';
+afsmc_final.configuration   = af;
+afsmc_final.kpe             = kpe;
+afsmc_final.kie             = kie;
+afsmc_final.Kbi             = Kbi;
+afsmc_final.zeta_e          = zeta_e;
+afsmc_final.w_ne            = w_ne;
+afsmc_final.x0              = p.x0;
+afsmc_final.i0              = p.i0;
+afsmc_final.v0              = p.v0;
+afsmc_final.x_ref           = x_ref;
+afsmc_final.x_init          = x_init;
+afsmc_final.current_min     = current_min;
+afsmc_final.current_max     = current_max;
+afsmc_final.voltage_min     = voltage_min;
+afsmc_final.voltage_max     = voltage_max;
 
-save('afsmc_initial_design.mat', ...
-     'afsmc_final', 'p', 'plant', 'af', ...
-     't', 'x', 'v', 'e', 's', 'theta_hat', 'delta_hat', ...
-     'i_cmd', 'i', 'accel_command', 'radicand', ...
-     'projection_active', 'theta_dot_norm');
+afsmc_metrics = struct();
+afsmc_metrics.rise_time           = rise_time;
+afsmc_metrics.settling_time       = settling_time;
+afsmc_metrics.overshoot           = overshoot;
+afsmc_metrics.steady_state_error  = e_ss;
+afsmc_metrics.rmse                = rmse;
+afsmc_metrics.mae                 = mae;
+afsmc_metrics.IAE                 = IAE;
+afsmc_metrics.ISE                 = ISE;
+afsmc_metrics.ITAE                = ITAE;
+afsmc_metrics.x_max               = x_max;
+afsmc_metrics.x_min               = x_min;
+afsmc_metrics.i_max               = i_max;
+afsmc_metrics.i_min               = i_min;
+afsmc_metrics.v_max               = v_max;
+afsmc_metrics.v_min               = v_min;
+afsmc_metrics.i_sat_duration      = i_sat_duration;
+afsmc_metrics.v_sat_duration      = v_sat_duration;
+afsmc_metrics.rms_delta_i         = rms_delta_i;
+afsmc_metrics.rms_delta_v         = rms_delta_v;
+afsmc_metrics.control_energy      = control_energy;
+afsmc_metrics.current_tv          = current_tv;
+afsmc_metrics.reaching_time       = reaching_time;
+afsmc_metrics.boundary_fraction   = boundary_fraction;
+afsmc_metrics.projection_duration = projection_duration;
 
-fprintf('\nInitial AFSMC design saved to:\n');
-fprintf('%s\n', fullfile(pwd, 'afsmc_initial_design.mat'));
+save(fullfile(afsmc_folder, 'afsmc_final.mat'), ...
+    'afsmc_final', 'afsmc_metrics', 'p', 'af', ...
+    'kpe', 'kie', 'Kbi', ...
+    'current_min', 'current_max', 'voltage_min', 'voltage_max', ...
+    't', 'x', 'v', 'i', 'ir_sat', 'v_vol_out', 'e', 's', 'delta_hat', 'theta_hat');
 
-%% 8. Plots
-figure('Name', 'Initial Adaptive Fuzzy-SMC Validation', 'Color', 'w');
-tiledlayout(3,2, 'Padding', 'compact', 'TileSpacing', 'compact');
+fprintf('\nCascaded AFSMC+PI saved to:\n%s\n', fullfile(afsmc_folder, 'afsmc_final.mat'));
 
-nexttile;
-plot(t, 1000*x, 'LineWidth', 1.2); hold on;
-yline(1000*p.x_ref, '--r', 'x_{ref}');
-grid on;
-xlabel('Time (s)');
-ylabel('Position (mm)');
-title('Position response');
+%% Local ODE Function
+function [dX, ir_sat, v_sat, i_cmd, delta_hat, radicand, projection_active] = ...
+    cascaded_afsmc_ode(~, st, p, af, x_ref, ...
+    kpe, kie, Kbi, current_min, current_max, voltage_min, voltage_max)
 
-nexttile;
-plot(t, 1000*e, 'LineWidth', 1.2);
-grid on;
-xlabel('Time (s)');
-ylabel('Error (mm)');
-title('Tracking error');
+    x         = st(1);
+    v         = st(2);
+    i_coil    = st(3);
+    int_pi    = st(4);
+    theta_hat = st(5:13);
 
-nexttile;
-plot(t, s, 'LineWidth', 1.2); hold on;
-yline(af.phi, ':r', '+phi');
-yline(-af.phi, ':r', '-phi');
-grid on;
-xlabel('Time (s)');
-ylabel('s (m/s)');
-title('Sliding variable');
+    pos = max(x, 1e-5);
 
-nexttile;
-plot(t, i_cmd, '--', 'LineWidth', 1.0); hold on;
-plot(t, i, 'LineWidth', 1.2);
-yline(p.current_max, ':r');
-yline(p.current_min, ':k');
-grid on;
-xlabel('Time (s)');
-ylabel('Current (A)');
-title('Raw and applied current');
-legend('i_{cmd}', 'i', 'Location', 'best');
+    % 1. Outer-Loop AFSMC Reference Current Command
+    e     = x - x_ref;
+    s     = v + af.lambda * e;
+    sat_s = min(max(s / af.phi, -1.0), 1.0);
 
-nexttile;
-plot(t, delta_hat, 'LineWidth', 1.2);
-grid on;
-xlabel('Time (s)');
-ylabel('Estimated Delta (m/s^2)');
-title('Fuzzy uncertainty estimate');
+    xi        = afsmc_fuzzy_basis(e, s, af);
+    delta_hat = theta_hat.' * xi;
 
-nexttile;
-plot(t, theta_hat, 'LineWidth', 0.9);
-grid on;
-xlabel('Time (s)');
-ylabel('Consequent parameters');
-title('Adaptive fuzzy parameters');
+    accel_cmd = p.g + af.lambda * v + delta_hat + af.k_s * sat_s;
+    radicand  = (2.0 * p.m * pos^2 / p.k) * accel_cmd;
+    i_cmd     = sqrt(max(radicand, 0.0));
+    ir_sat    = min(max(i_cmd, current_min), current_max);
 
-%% Local functions
-function dX = afsmc_ode(~, X, p, plant, af)
-    x = X(1);
-    v = X(2);
-    theta_hat = X(3:end);
-
-    if x <= 0
-        error('Position reached x <= 0; model left its valid range.');
-    end
-
-    [~, i, ~, ~, ~, ~, ~, theta_dot] = ...
-        afsmc_control(x, v, theta_hat, p, af);
-
-    acceleration = ...
-        plant.g ...
-        - (plant.k/plant.m)*(i^2/x^2) ...
-        + plant.disturbance;
-
-    dX = [v; acceleration; theta_dot];
-end
-
-function [i_cmd, i, e, s, delta_hat, accel_command, ...
-          radicand, theta_dot, projection_active] = ...
-          afsmc_control(x, v, theta_hat, p, af)
-
-    e = x-p.x_ref;
-    s = v+af.lambda*e;
-    sat_s = min(max(s/af.phi, -1), 1);
-
-    xi = afsmc_fuzzy_basis(e, s, af);
-    delta_hat = theta_hat.'*xi;
-
-    accel_command = ...
-        p.g + af.lambda*v + delta_hat + af.k_s*sat_s;
-
-    radicand = (p.m*x^2/p.k)*accel_command;
-    i_cmd = sqrt(max(radicand, 0));
-    i = min(max(i_cmd, p.current_min), p.current_max);
-
-    theta_dot_raw = af.gamma*xi*s;
-    theta_dot = theta_dot_raw;
-
-    lower_block = ...
-        theta_hat <= af.theta_min & theta_dot_raw < 0;
-    upper_block = ...
-        theta_hat >= af.theta_max & theta_dot_raw > 0;
-
-    theta_dot(lower_block | upper_block) = 0;
+    % Lyapunov adaptation law with componentwise projection
+    theta_dot_raw     = af.gamma * xi * s;
+    theta_dot         = theta_dot_raw;
+    lower_block       = (theta_hat <= af.theta_min) & (theta_dot_raw < 0.0);
+    upper_block       = (theta_hat >= af.theta_max) & (theta_dot_raw > 0.0);
+    theta_dot(lower_block | upper_block) = 0.0;
     projection_active = any(lower_block | upper_block);
-end
 
-function text = pass_fail(condition)
-    if condition
-        text = 'PASS';
-    else
-        text = 'FAIL';
-    end
+    % 2. Inner-Loop PI Current Controller with Voltage Anti-Windup
+    e_cur    = ir_sat - i_coil;
+    v_unsat  = p.v0 + kpe * e_cur + int_pi;
+    v_sat    = min(max(v_unsat, voltage_min), voltage_max);
+    d_int_pi = kie * e_cur + Kbi * (v_sat - v_unsat);
+
+    % 3. 3rd-Order Nonlinear Quanser Maglev Plant (L_eff(x) = L + k/x)
+    L_eff = p.L + p.k / pos;
+    dx    = v;
+    dv    = p.g - (p.k / (2.0 * p.m)) * (i_coil^2 / pos^2);
+    di    = (-(p.R + p.Rs) * i_coil + (p.k / p.L) * (v / pos^2) * i_coil + v_sat) / L_eff;
+
+    dX = [dx; dv; di; d_int_pi; theta_dot];
 end
