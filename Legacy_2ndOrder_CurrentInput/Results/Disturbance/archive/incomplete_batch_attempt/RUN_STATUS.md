@@ -1,0 +1,1 @@
+Incomplete batch attempt. No nominal validation or disturbance outcome is established. Source metrics were revised and validated independently after this attempt stalled. Do not interpret provenance.json as the final validated code snapshot. Do not commit this folder as completed experimental results.
