@@ -1,281 +1,269 @@
 %% design_smc.m
-% Design and nominal nonlinear validation of a sliding-mode controller
-% for the current-input nonlinear Maglev model.
-%
-% Plant:
-%   x_ddot = g - (k/m)*(i^2/x^2)
-%
-% Tracking error:
-%   e = x - x_ref
-%   e_dot = v                    % constant reference
-%
-% Sliding surface:
-%   s = e_dot + lambda*e
-%
-% Reaching law:
-%   s_dot = -eta*sat(s/phi)
-%
-% The controller uses current directly as the plant input. A boundary layer
-% is used instead of sign(s) to reduce chattering.
+% Cascaded SMC (Outer Position Loop) + PI (Inner Current Loop)
+% Nominal design and 3rd-order nonlinear Quanser Maglev validation.
 
 clear;
 clc;
 close all;
 
-%% 1. Nominal plant and experiment parameters
-p.m = 0.1;
-p.g = 9.81;
-p.k = 6.146e-4;
+%% 1. Resolve paths and load nominal Quanser parameters
+this_file          = mfilename('fullpath');
+smc_folder         = fileparts(this_file);
+controllers_folder = fileparts(smc_folder);
+project_root       = fileparts(controllers_folder);
+model_folder       = fullfile(project_root, 'Model');
+init_file          = fullfile(model_folder, 'init_params.m');
 
-% Nominal equilibrium / linearization point
-p.x0 = 8e-3;
-p.i0 = sqrt(p.m*p.g*p.x0^2/p.k);
-
-% Reference and initial condition are independent from x0
-p.x_ref = 8e-3;
-p.x_init = 9e-3;
-p.v_init = 0;
-
-p.current_min = 0;
-p.current_max = 1;
-p.T_final = 2;
-
-%% 2. Initial SMC tuning parameters
-% lambda controls the desired sliding-surface error dynamics.
-% eta controls the reaching strength.
-% phi is the boundary-layer thickness in the sliding variable.
-smc.lambda = 50;
-smc.eta = 2.0;
-smc.phi = 1e-4;
-smc.controller_type = 'Nonlinear SMC with saturation boundary layer';
-smc.error_definition = 'e = x - x_ref';
-smc.surface_definition = 's = v + lambda*e';
-smc.reaching_law = 's_dot = -eta*sat(s/phi)';
-
-fprintf('\n===== SMC NOMINAL DESIGN =====\n');
-fprintf('Nominal position x0: %.6f mm\n', 1000*p.x0);
-fprintf('Nominal current i0:  %.9f A\n', p.i0);
-fprintf('Reference position:  %.6f mm\n', 1000*p.x_ref);
-fprintf('Initial position:    %.6f mm\n', 1000*p.x_init);
-fprintf('lambda = %.6g\n', smc.lambda);
-fprintf('eta    = %.6g\n', smc.eta);
-fprintf('phi    = %.6g\n', smc.phi);
-
-%% 3. Nonlinear simulation
-X0 = [p.x_init; p.v_init];
-t_span = [0, p.T_final];
-solver_options = odeset( ...
-    'RelTol', 1e-8, ...
-    'AbsTol', 1e-10, ...
-    'MaxStep', 1e-3);
-
-[t, X] = ode45(@(t, X) smc_nonlinear_ode(t, X, p, smc), ...
-               t_span, X0, solver_options);
-
-x = X(:,1);
-v = X(:,2);
-e = x - p.x_ref;
-s = v + smc.lambda*e;
-
-% Recalculate controller signals at every solver output point.
-i_cmd = zeros(size(t));
-i_unsat = zeros(size(t));
-i = zeros(size(t));
-sat_s = zeros(size(t));
-for n = 1:numel(t)
-    [i_cmd(n), i_unsat(n), i(n), sat_s(n)] = ...
-        smc_control(x(n), v(n), p, smc);
+if ~isfile(init_file)
+    error('init_params.m not found at:\n%s', init_file);
 end
 
-%% 4. Nominal performance metrics
-info = stepinfo(x, t, p.x_ref, p.x_init, ...
-                'SettlingTimeThreshold', 0.02);
+run(init_file);
+p = params;
+
+current_min = p.current_min;
+current_max = p.current_max;
+voltage_min = p.voltage_min;
+voltage_max = p.voltage_max;
+
+%% 2. Inner Current-Loop PI Gains (Identical to PIDF+PI and LQI+PI)
+zeta_e = 0.8;
+w_ne   = 350;          % [rad/s]
+
+kpe = (2 * zeta_e * w_ne * p.tau_e - 1) / p.Ke;
+kie = (w_ne^2 * p.tau_e) / p.Ke;
+Kbi = kie / kpe;
+
+%% 3. Outer-Loop SMC Parameters & Standardized Nominal Conditions
+smc = struct();
+smc.lambda = 50.0;     % Sliding surface slope [1/s]
+smc.eta    = 2.0;      % Reaching gain [m/s^2]
+smc.phi    = 1e-2;     % Boundary-layer thickness [m/s]
+smc.controller_type = 'Cascaded SMC (outer) + PI (inner) with boundary layer';
+
+x_ref   = p.x0;        % 6.0 mm
+x_init  = 7e-3;        % 7.0 mm
+v_init  = 0.0;
+i_init  = p.i0;
+T_final = 2.0;
+
+fprintf('\n===== CASCADED SMC+PI NOMINAL DESIGN (3RD-ORDER QUANSER) =====\n');
+fprintf('Nominal gap x0:      %.3f mm\n', 1e3 * p.x0);
+fprintf('Nominal current I0:  %.6f A\n', p.i0);
+fprintf('Nominal voltage V0:  %.6f V\n', p.v0);
+fprintf('x(0) = %.3f mm, x_ref = %.3f mm, T = %.1f s\n', 1e3*x_init, 1e3*x_ref, T_final);
+fprintf('lambda = %.4g, eta = %.4g, phi = %.4g\n', smc.lambda, smc.eta, smc.phi);
+
+%% 4. Nonlinear 3rd-Order Simulation with ODE45
+% State X (4 states): [x, v, i_coil, int_pi]
+X0 = [x_init; v_init; i_init; 0.0];
+opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-10, 'MaxStep', 1e-3);
+
+ode_fun = @(t, st) cascaded_smc_ode(t, st, p, smc, x_ref, ...
+    kpe, kie, Kbi, current_min, current_max, voltage_min, voltage_max);
+
+[t, X] = ode45(ode_fun, [0, T_final], X0, opts);
+
+x = X(:, 1);
+v = X(:, 2);
+i = X(:, 3);
+e = x - x_ref;
+s = v + smc.lambda * e;
+
+n_pts     = numel(t);
+i_cmd     = zeros(n_pts, 1);
+ir_sat    = zeros(n_pts, 1);
+v_vol_out = zeros(n_pts, 1);
+sat_s     = zeros(n_pts, 1);
+
+for idx = 1:n_pts
+    [~, ir_sat(idx), v_vol_out(idx), i_cmd(idx), sat_s(idx)] = ...
+        cascaded_smc_ode(t(idx), X(idx, :)', p, smc, x_ref, ...
+        kpe, kie, Kbi, current_min, current_max, voltage_min, voltage_max);
+end
+
+%% 5. Performance Metrics
+info_x        = stepinfo(x, t, x_ref, x_init, 'SettlingTimeThreshold', 0.02);
+rise_time     = info_x.RiseTime;
+settling_time = info_x.SettlingTime;
+overshoot     = info_x.Overshoot;
 
 T = t(end) - t(1);
-steady_mask = t >= t(1) + 0.90*T;
+tail_mask = t >= t(1) + 0.90 * T;
 
-x_ss = mean(x(steady_mask));
-i_ss = mean(i(steady_mask));
-e_ss = mean(abs(e(steady_mask)));
+x_ss = mean(x(tail_mask));
+i_ss = mean(i(tail_mask));
+v_ss = mean(v_vol_out(tail_mask));
+e_ss = abs(x_ref - x_ss);
 
 x_max = max(x);
 x_min = min(x);
 i_max = max(i);
 i_min = min(i);
+v_max = max(v_vol_out);
+v_min = min(v_vol_out);
 
-upper_sat = i >= p.current_max - 1e-4;
-lower_sat = i <= p.current_min + 1e-4;
-upper_sat_duration = trapz(t, double(upper_sat));
-lower_sat_duration = trapz(t, double(lower_sat));
-saturation_duration = upper_sat_duration + lower_sat_duration;
+tol = 1e-4;
+i_sat_duration = trapz(t, double((i >= current_max - tol) | (i <= current_min + tol)));
+v_sat_duration = trapz(t, double((v_vol_out >= voltage_max - tol) | (v_vol_out <= voltage_min + tol)));
 
-rms_current = sqrt(trapz(t, i.^2)/T);
-rms_delta_i = sqrt(trapz(t, (i-p.i0).^2)/T);
-control_energy = trapz(t, (i-p.i0).^2);
-absolute_effort = trapz(t, abs(i-p.i0));
+delta_i        = i - p.i0;
+delta_v        = v_vol_out - p.v0;
+rms_delta_i    = sqrt(trapz(t, delta_i.^2) / T);
+rms_delta_v    = sqrt(trapz(t, delta_v.^2) / T);
+control_energy = trapz(t, delta_i.^2);
+current_tv     = sum(abs(diff(i)));
 
-RMSE = sqrt(trapz(t, e.^2)/T);
-MAE = trapz(t, abs(e))/T;
-IAE = trapz(t, abs(e));
-ISE = trapz(t, e.^2);
-ITAE = trapz(t, t.*abs(e));
+rmse = sqrt(trapz(t, e.^2) / T);
+mae  = trapz(t, abs(e)) / T;
+IAE  = trapz(t, abs(e));
+ISE  = trapz(t, e.^2);
+ITAE = trapz(t, t .* abs(e));
 
-% A simple chattering indicator for later controller comparisons.
-% It is not used as a stability metric.
-current_total_variation = sum(abs(diff(i)));
+outside_layer = find(abs(s) > smc.phi);
+if isempty(outside_layer)
+    reaching_time = 0.0;
+elseif outside_layer(end) == numel(t)
+    reaching_time = NaN;
+else
+    reaching_time = t(outside_layer(end) + 1) - t(1);
+end
+boundary_fraction = trapz(t, double(abs(s) <= smc.phi)) / T;
 
-%% 5. Display results
-fprintf('\n=================================================\n');
-fprintf('SMC PERFORMANCE - NOMINAL NONLINEAR MODEL\n');
-fprintf('=================================================\n');
-fprintf('Rise time:              %.9g s\n', info.RiseTime);
-fprintf('Settling time:          %.9g s\n', info.SettlingTime);
-fprintf('Overshoot:              %.9g %%\n', info.Overshoot);
-fprintf('Steady-state position:  %.9f mm\n', 1000*x_ss);
-fprintf('Absolute steady-state e %.9e mm\n', 1000*e_ss);
+fprintf('\n===== NONLINEAR 3RD-ORDER CASCADED SMC+PI RESULTS =====\n');
+fprintf('Rise time:              %.6f s\n', rise_time);
+fprintf('Settling time:          %.6f s\n', settling_time);
+fprintf('Overshoot:              %.2f %%\n', overshoot);
+fprintf('Steady-state error:     %.6e m (%.6f mm)\n', e_ss, 1e3*e_ss);
+fprintf('RMSE:                   %.6e mm\n', 1e3*rmse);
+fprintf('MAE:                    %.6e mm\n', 1e3*mae);
+fprintf('IAE:                    %.6e m.s\n', IAE);
+fprintf('ISE:                    %.6e m^2.s\n', ISE);
+fprintf('ITAE:                   %.6e m.s^2\n', ITAE);
+fprintf('Max / Min position:     %.4f / %.4f mm\n', 1e3*x_max, 1e3*x_min);
+fprintf('Max / Min current:      %.6f / %.6f A\n', i_max, i_min);
+fprintf('Max / Min voltage:      %.6f / %.6f V\n', v_max, v_min);
+fprintf('Current / Voltage sat:  %.6f s / %.6f s\n', i_sat_duration, v_sat_duration);
+fprintf('RMS delta-i / delta-v:  %.6f A / %.6f V\n', rms_delta_i, rms_delta_v);
+fprintf('Control energy:         %.6e A^2.s\n', control_energy);
+fprintf('Current TV (chattering):  %.6e A\n', current_tv);
+fprintf('Max |s| / Final |s|:    %.6e / %.6e m/s\n', max(abs(s)), abs(s(end)));
+fprintf('Reaching time / In-BL: %.6f s / %.2f %%\n', reaching_time, 100*boundary_fraction);
 
-fprintf('\nSliding variable:\n');
-fprintf('Maximum |s|:            %.9e m/s\n', max(abs(s)));
-fprintf('Final |s|:              %.9e m/s\n', abs(s(end)));
-fprintf('Boundary layer phi:     %.9e m/s\n', smc.phi);
-
-fprintf('\nPosition limits:\n');
-fprintf('Maximum position:       %.9f mm\n', 1000*x_max);
-fprintf('Minimum position:       %.9f mm\n', 1000*x_min);
-
-fprintf('\nPhysical current:\n');
-fprintf('Maximum current:        %.9f A\n', i_max);
-fprintf('Minimum current:        %.9f A\n', i_min);
-fprintf('Steady-state current:   %.9f A\n', i_ss);
-fprintf('Upper saturation time:  %.9g s\n', upper_sat_duration);
-fprintf('Lower saturation time:  %.9g s\n', lower_sat_duration);
-fprintf('Total saturation time:  %.9g s\n', saturation_duration);
-
-fprintf('\nControl effort:\n');
-fprintf('RMS current:            %.9g A\n', rms_current);
-fprintf('RMS delta-current:      %.9g A\n', rms_delta_i);
-fprintf('Control energy:          %.9e A^2*s\n', control_energy);
-fprintf('Absolute effort:         %.9e A*s\n', absolute_effort);
-fprintf('Current total variation: %.9e A\n', current_total_variation);
-
-fprintf('\nError indices:\n');
-fprintf('RMSE:                   %.9e mm\n', 1000*RMSE);
-fprintf('MAE:                    %.9e mm\n', 1000*MAE);
-fprintf('IAE:                    %.9e m*s\n', IAE);
-fprintf('ISE:                    %.9e m^2*s\n', ISE);
-fprintf('ITAE:                   %.9e m*s^2\n', ITAE);
-
-%% 6. Plots
-figure('Name', 'Nonlinear SMC Nominal Validation', ...
-       'NumberTitle', 'off', 'Color', 'w');
-tiledlayout(4,1, 'TileSpacing', 'compact');
-
-nexttile;
-plot(t, 1000*x, 'LineWidth', 1.4); hold on;
-yline(1000*p.x_ref, '--r', 'Reference', 'LineWidth', 1.1);
-yline(1000*p.x0, ':k', 'x_0', 'LineWidth', 1.0);
+%% 6. Four-Panel Standardized Plot
+figure('Name', 'Nonlinear 3rd-Order Cascaded SMC+PI Validation', 'NumberTitle', 'off', 'Color', 'w');
+subplot(4,1,1);
+plot(t, 1000*x, 'b-', 'LineWidth', 1.5); hold on;
+yline(1000*x_ref, '--r', 'Reference', 'LineWidth', 1.2);
 grid on; ylabel('Position (mm)');
-title('Nonlinear Maglev Response with SMC');
-legend('x(t)', 'x_{ref}', 'x_0', 'Location', 'best');
+title('3rd-Order Quanser Maglev Response with Cascaded SMC + PI');
 
-nexttile;
-plot(t, 1000*e, 'LineWidth', 1.3); hold on;
-yline(0, '--k');
-grid on; ylabel('Error (mm)');
-title('Tracking error');
+subplot(4,1,2);
+plot(t, 1000*e, 'k-', 'LineWidth', 1.4);
+grid on; ylabel('Pos Error (mm)');
 
-nexttile;
-plot(t, i, 'LineWidth', 1.3); hold on;
-yline(p.current_max, '--r', 'Upper limit');
-yline(p.current_min, '--k', 'Lower limit');
-grid on; ylabel('Current (A)');
-title('Applied physical current');
+subplot(4,1,3);
+plot(t, ir_sat, '--r', 'LineWidth', 1.2, 'DisplayName', 'I_{ref}'); hold on;
+plot(t, i,      'b-', 'LineWidth', 1.5, 'DisplayName', 'I_{actual}');
+yline(current_max, '--k', 'Max'); yline(current_min, '--k', 'Min');
+grid on; ylabel('Current (A)'); legend('Location', 'best');
 
-nexttile;
-plot(t, s, 'LineWidth', 1.2); hold on;
-yline(smc.phi, ':r', '+phi');
-yline(-smc.phi, ':r', '-phi');
-grid on; ylabel('s (m/s)'); xlabel('Time (s)');
-title('Sliding variable');
-legend('s(t)', '\phi', '-\phi', 'Location', 'best');
+subplot(4,1,4);
+plot(t, v_vol_out, 'm-', 'LineWidth', 1.5); hold on;
+yline(voltage_max, '--r', '+24V'); yline(voltage_min, '--k', '-24V');
+grid on; ylabel('Voltage (V)'); xlabel('Time (s)');
 
-%% 7. Save controller and nominal results
+%% 7. Save Controller & Nominal Results
 smc_final = struct();
 smc_final.controller_type = smc.controller_type;
-smc_final.m = p.m;
-smc_final.g = p.g;
-smc_final.k = p.k;
-smc_final.x0 = p.x0;
-smc_final.i0 = p.i0;
-smc_final.x_ref = p.x_ref;
-smc_final.x_initial = p.x_init;
-smc_final.current_min = p.current_min;
-smc_final.current_max = p.current_max;
-smc_final.lambda = smc.lambda;
-smc_final.eta = smc.eta;
-smc_final.phi = smc.phi;
-smc_final.metrics.rise_time = info.RiseTime;
-smc_final.metrics.settling_time = info.SettlingTime;
-smc_final.metrics.overshoot = info.Overshoot;
-smc_final.metrics.x_ss = x_ss;
-smc_final.metrics.e_ss = e_ss;
-smc_final.metrics.x_max = x_max;
-smc_final.metrics.x_min = x_min;
-smc_final.metrics.i_max = i_max;
-smc_final.metrics.i_min = i_min;
-smc_final.metrics.i_ss = i_ss;
-smc_final.metrics.saturation_duration = saturation_duration;
-smc_final.metrics.rms_current = rms_current;
-smc_final.metrics.rms_delta_i = rms_delta_i;
-smc_final.metrics.control_energy = control_energy;
-smc_final.metrics.absolute_effort = absolute_effort;
-smc_final.metrics.current_total_variation = current_total_variation;
-smc_final.metrics.RMSE = RMSE;
-smc_final.metrics.MAE = MAE;
-smc_final.metrics.IAE = IAE;
-smc_final.metrics.ISE = ISE;
-smc_final.metrics.ITAE = ITAE;
+smc_final.lambda        = smc.lambda;
+smc_final.eta           = smc.eta;
+smc_final.phi           = smc.phi;
+smc_final.kpe           = kpe;
+smc_final.kie           = kie;
+smc_final.Kbi           = Kbi;
+smc_final.zeta_e        = zeta_e;
+smc_final.w_ne          = w_ne;
+smc_final.x0            = p.x0;
+smc_final.i0            = p.i0;
+smc_final.v0            = p.v0;
+smc_final.x_ref         = x_ref;
+smc_final.x_init        = x_init;
+smc_final.current_min   = current_min;
+smc_final.current_max   = current_max;
+smc_final.voltage_min   = voltage_min;
+smc_final.voltage_max   = voltage_max;
+
+smc_metrics = struct();
+smc_metrics.rise_time          = rise_time;
+smc_metrics.settling_time      = settling_time;
+smc_metrics.overshoot          = overshoot;
+smc_metrics.steady_state_error = e_ss;
+smc_metrics.rmse               = rmse;
+smc_metrics.mae                = mae;
+smc_metrics.IAE                = IAE;
+smc_metrics.ISE                = ISE;
+smc_metrics.ITAE               = ITAE;
+smc_metrics.x_max              = x_max;
+smc_metrics.x_min              = x_min;
+smc_metrics.i_max              = i_max;
+smc_metrics.i_min              = i_min;
+smc_metrics.v_max              = v_max;
+smc_metrics.v_min              = v_min;
+smc_metrics.i_sat_duration     = i_sat_duration;
+smc_metrics.v_sat_duration     = v_sat_duration;
+smc_metrics.rms_delta_i        = rms_delta_i;
+smc_metrics.rms_delta_v        = rms_delta_v;
+smc_metrics.control_energy     = control_energy;
+smc_metrics.current_tv         = current_tv;
+smc_metrics.reaching_time      = reaching_time;
+smc_metrics.boundary_fraction  = boundary_fraction;
 
 lambda = smc.lambda;
-eta = smc.eta;
-phi = smc.phi;
+eta    = smc.eta;
+phi    = smc.phi;
+x_reference = x_ref;
+initial_state = [x_init; v_init; i_init];
 
-save('smc_final.mat', 'smc_final', ...
-     'lambda', 'eta', 'phi', 'p', 'smc', ...
-     't', 'x', 'v', 'e', 's', 'i_cmd', 'i_unsat', 'i', ...
-     'RMSE', 'MAE', 'IAE', 'ISE', 'ITAE');
+save(fullfile(smc_folder, 'smc_final.mat'), ...
+    'smc_final', 'smc_metrics', 'p', 'smc', ...
+    'lambda', 'eta', 'phi', 'kpe', 'kie', 'Kbi', ...
+    'current_min', 'current_max', 'voltage_min', 'voltage_max', ...
+    'x_reference', 'initial_state', 't', 'x', 'v', 'i', 'ir_sat', 'v_vol_out', 'e', 's');
 
-fprintf('\nSMC design and nominal nonlinear results saved to:\n');
-fprintf('%s\n', fullfile(pwd, 'smc_final.mat'));
+fprintf('\nCascaded SMC+PI saved to:\n%s\n', fullfile(smc_folder, 'smc_final.mat'));
 
-%% Local functions
-function dX = smc_nonlinear_ode(~, X, p, smc)
-    x = X(1);
-    v = X(2);
+%% Local ODE Function
+function [dX, ir_sat, v_sat, i_cmd, sat_s] = cascaded_smc_ode(~, st, p, smc, x_ref, ...
+    kpe, kie, Kbi, current_min, current_max, voltage_min, voltage_max)
 
-    if x <= 0
-        error('Maglev position reached x <= 0; the model left its valid range.');
-    end
+    x      = st(1);
+    v      = st(2);
+    i_coil = st(3);
+    int_pi = st(4);
 
-    [~, ~, i] = smc_control(x, v, p, smc);
+    pos = max(x, 1e-5);
 
-    dX = [ ...
-        v;
-        p.g - (p.k/p.m)*(i^2/x^2)];
-end
+    % 1. Outer-Loop SMC Reference Current Command
+    e = x - x_ref;
+    s = v + smc.lambda * e;
+    sat_s = min(max(s / smc.phi, -1), 1);
 
-function [i_cmd, i_unsat, i, sat_s] = smc_control(x, v, p, smc)
-    e = x - p.x_ref;
-    s = v + smc.lambda*e;
+    radicand = (2 * p.m * pos^2 / p.k) * (p.g + smc.lambda * v + smc.eta * sat_s);
+    i_cmd    = sqrt(max(radicand, 0));
+    ir_sat   = min(max(i_cmd, current_min), current_max);
 
-    % Saturation boundary layer: sat(q) = sign(q) outside [-1,1].
-    sat_s = min(max(s/smc.phi, -1), 1);
+    % 2. Inner-Loop PI Current Controller with Voltage Anti-Windup
+    e_cur    = ir_sat - i_coil;
+    v_unsat  = p.v0 + kpe * e_cur + int_pi;
+    v_sat    = min(max(v_unsat, voltage_min), voltage_max);
+    d_int_pi = kie * e_cur + Kbi * (v_sat - v_unsat);
 
-    radicand = (p.m*x^2/p.k) * ...
-               (p.g + smc.lambda*v + smc.eta*sat_s);
+    % 3. 3rd-Order Nonlinear Quanser Maglev Plant (L_eff(x) = L + k/x)
+    L_eff = p.L + p.k / pos;
+    dx    = v;
+    dv    = p.g - (p.k / (2 * p.m)) * (i_coil^2 / pos^2);
+    di    = (-(p.R + p.Rs) * i_coil + (p.k / p.L) * (v / pos^2) * i_coil + v_sat) / L_eff;
 
-    % The physical current is nonnegative, so protect the square root.
-    i_cmd = sqrt(max(radicand, 0));
-    i_unsat = i_cmd;
-    i = min(max(i_unsat, p.current_min), p.current_max);
+    dX = [dx; dv; di; d_int_pi];
 end
