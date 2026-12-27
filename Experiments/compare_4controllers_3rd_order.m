@@ -1,7 +1,8 @@
 %% compare_4controllers_3rd_order.m
-% Unified 12-second comparative simulation and visualization of the four
-% cascaded controllers (PIDF+PI, LQI+PI, SMC+PI, AFSMC+PI) on the 3rd-order
-% nonlinear Quanser MAGLEV plant with color-coded phase backgrounds.
+% Unified comparative simulation and visualization of the four cascaded
+% controllers (PIDF+PI, LQI+PI, SMC+PI, AFSMC+PI) on the 3rd-order
+% nonlinear Quanser MAGLEV plant with compact Phase 1 and color-coded
+% phase backgrounds.
 
 clear; clc; close all;
 
@@ -48,29 +49,33 @@ smc_cfg.phi = 1e-2;
 af_cfg  = S_afsmc.af;
 af_cfg.phi = 1e-2;
 
-%% 2. 12-Second Phased Scenario Definition
-% Phase 1 [0, 3] s:   Initial regulation from x(0) = 7.0 mm to x_ref = 6.0 mm
-% Phase 2 [3, 6] s:   Setpoint step to 5.2 mm at t = 3.0 s, back to 6.0 mm at t = 4.5 s
-% Phase 3 [6, 9] s:   External force pulse disturbance on ball acceleration (t in [6.5, 7.0] s)
-% Phase 4 [9, 12] s:  Sinusoidal external disturbance (t >= 9.0 s)
-T_final = 12.0;
+%% 2. Phased Scenario Definition (Compact Phase 1)
+% Phase 1 [0, 1.5] s:    Initial regulation from x(0) = 7.0 mm to x_ref = 6.0 mm
+% Phase 2 [1.5, 4.5] s:  Setpoint step to 5.2 mm at t = 1.5 s, back to 6.0 mm at t = 3.0 s
+% Phase 3 [4.5, 7.5] s:  External force pulse disturbance on ball acceleration (t in [5.0, 5.5] s)
+% Phase 4 [7.5, 10.5] s: Sinusoidal external disturbance (t >= 7.5 s)
+t_p1 = 1.5;
+t_p2 = 4.5;
+t_p3 = 7.5;
+T_final = 10.5;
+
 x_init  = 7.0e-3;
 v_init  = 0.0;
 i_init  = p.i0;
 
 phases = struct( ...
-    'name',  {'1. Initial Tracking', '2. Setpoint Step', '3. Force Pulse', '4. Sine Disturbance'}, ...
-    't0',    {0.0, 3.0, 6.0, 9.0}, ...
-    't1',    {3.0, 6.0, 9.0, 12.0}, ...
+    'name',  {'1. Initial', '2. Setpoint Step', '3. Force Pulse', '4. Sine Disturbance'}, ...
+    't0',    {0.0,    t_p1,   t_p2,   t_p3}, ...
+    't1',    {t_p1,   t_p2,   t_p3,   T_final}, ...
     'color', {[0.82 0.91 1.00], [0.84 0.96 0.86], [1.00 0.94 0.78], [0.95 0.85 0.98]} ...
 );
 
 ref_fn = @(t) 6.0e-3 ...
-    + (-0.8e-3) * double(t >= 3.0 & t < 4.5);
+    + (-0.8e-3) * double(t >= t_p1 & t < (t_p1 + 1.5));
 
 dist_fn = @(t) ...
-    0.8 * double(t >= 6.5 & t < 7.0) ...
-    + 0.4 * sin(2 * pi * 2.0 * (t - 9.0)) * double(t >= 9.0);
+    0.8 * double(t >= (t_p2 + 0.5) & t < (t_p2 + 1.0)) ...
+    + 0.4 * sin(2 * pi * 2.0 * (t - t_p3)) * double(t >= t_p3);
 
 %% 3. Simulate All Four Controllers on Identical 3rd-Order Plant
 ctrl_names = {'PIDF+PI', 'LQI+PI', 'SMC+PI', 'AFSMC+PI'};
@@ -121,13 +126,13 @@ for c_idx = 1:numel(ctrl_names)
     e_vec  = x_vec - xref_vec;
     T_span = t_out(end) - t_out(1);
 
-    % Phase 1 metrics [0, 3] s: x_init (7.0 mm) -> 6.0 mm
-    m1_mask = t_out <= 3.0;
+    % Phase 1 metrics [0, t_p1] s: x_init (7.0 mm) -> 6.0 mm
+    m1_mask = t_out <= t_p1;
     [init_os_pct, init_ts_s] = phase_step_metrics( ...
         t_out(m1_mask), x_vec(m1_mask), xref_vec(m1_mask), x_init, 6.0e-3);
 
-    % Phase 2 step-down metrics [3, 4.5] s: 6.0 mm -> 5.2 mm at t = 3.0 s
-    m2_mask = (t_out >= 3.0) & (t_out < 4.5);
+    % Phase 2 step-down metrics [t_p1, t_p1+1.5] s: 6.0 mm -> 5.2 mm
+    m2_mask = (t_out >= t_p1) & (t_out < (t_p1 + 1.5));
     [step_os_pct, step_ts_s] = phase_step_metrics( ...
         t_out(m2_mask), x_vec(m2_mask), xref_vec(m2_mask), 6.0e-3, 5.2e-3);
 
@@ -136,11 +141,13 @@ for c_idx = 1:numel(ctrl_names)
     rmse        = sqrt(trapz(t_out, e_vec.^2) / T_span);
     max_abs_err = max(abs(e_vec));
 
-    pulse_mask    = t_out >= 6.5;
+    pulse_start = t_p2 + 0.5;
+    pulse_end   = t_p2 + 1.0;
+    pulse_mask  = t_out >= pulse_start;
     max_pulse_err = max(abs(e_vec(pulse_mask)));
 
-    % Recovery time after pulse ends within [7.0, 9.0] s (before sine phase at t = 9.0 s)
-    post_mask = (t_out >= 7.0) & (t_out < 9.0);
+    % Recovery time after pulse ends within [pulse_end, t_p3] s
+    post_mask = (t_out >= pulse_end) & (t_out < t_p3);
     t_post    = t_out(post_mask);
     e_post    = abs(e_vec(post_mask));
     unsettled = find(e_post > 5e-5, 1, 'last');
@@ -149,7 +156,7 @@ for c_idx = 1:numel(ctrl_names)
     elseif unsettled == numel(t_post)
         rec_time = NaN;
     else
-        rec_time = t_post(unsettled + 1) - 7.0;
+        rec_time = t_post(unsettled + 1) - pulse_end;
     end
 
     ctrl_energy = trapz(t_out, (i_vec - p.i0).^2);
@@ -172,7 +179,7 @@ for c_idx = 1:numel(ctrl_names)
 end
 
 disp(' ');
-disp('===== 12-SECOND PHASED COMPARISON (3RD-ORDER QUANSER MAGLEV) =====');
+disp('===== PHASED COMPARISON (3RD-ORDER QUANSER MAGLEV) =====');
 disp(summary_rows);
 
 %% 4. Phased Full-Horizon Plot with Colored Backgrounds
@@ -182,13 +189,13 @@ colors_ctrl = [ ...
     0.85 0.25 0.20;  % SMC+PI  (red)
     0.55 0.15 0.75]; % AFSMC+PI (purple)
 
-fig1 = figure('Name', '12s Phased Comparison - 3rd-Order Quanser Maglev', ...
+fig1 = figure('Name', 'Phased Comparison - 3rd-Order Quanser Maglev', ...
     'Color', 'w', 'Position', [80 60 1180 820]);
 tl = tiledlayout(4, 1, 'TileSpacing', 'compact', 'Padding', 'compact');
 
 % Panel 1: Position + Reference + Phase Backgrounds
 ax1 = nexttile(tl); hold(ax1, 'on');
-draw_phase_backgrounds(ax1, phases, [4.5 7.5], true);
+draw_phase_backgrounds(ax1, phases, [3.8 7.8], true);
 for c_idx = 1:numel(ctrl_names)
     d = sim_data.(matlab.lang.makeValidName(ctrl_names{c_idx}));
     plot(ax1, d.t, 1e3*d.x, 'Color', colors_ctrl(c_idx,:), 'LineWidth', 1.5, ...
@@ -196,22 +203,23 @@ for c_idx = 1:numel(ctrl_names)
 end
 d0 = sim_data.PIDF_PI;
 plot(ax1, d0.t, 1e3*d0.x_ref, '--k', 'LineWidth', 1.3, 'DisplayName', 'x_{ref}(t)');
-ylim(ax1, [4.5 7.5]); xlim(ax1, [0 T_final]);
+ylim(ax1, [3.8 7.8]);
+xlim(ax1, [0 T_final]);
 ylabel(ax1, 'Position (mm)');
-title(ax1, 'Full 12s Phased Response on 3rd-Order Quanser Maglev (Tracking, Step & Disturbances)');
+title(ax1, 'Phased Response on 3rd-Order Quanser Maglev (Tracking, Step & Disturbances)');
 legend(ax1, 'Location', 'northoutside', 'NumColumns', 5);
 grid(ax1, 'on');
 
 % Panel 2: Tracking Error
 ax2 = nexttile(tl); hold(ax2, 'on');
-draw_phase_backgrounds(ax2, phases, [-1.2 1.2], false);
+draw_phase_backgrounds(ax2, phases, [-1.6 1.6], false);
 for c_idx = 1:numel(ctrl_names)
     d = sim_data.(matlab.lang.makeValidName(ctrl_names{c_idx}));
     plot(ax2, d.t, 1e3*d.e, 'Color', colors_ctrl(c_idx,:), 'LineWidth', 1.35, ...
         'DisplayName', ctrl_names{c_idx});
 end
 yline(ax2, 0, ':k');
-ylim(ax2, [-1.2 1.2]); xlim(ax2, [0 T_final]);
+ylim(ax2, [-1.6 1.6]); xlim(ax2, [0 T_final]);
 ylabel(ax2, 'Error e (mm)');
 grid(ax2, 'on');
 
@@ -224,7 +232,7 @@ for c_idx = 1:numel(ctrl_names)
         'DisplayName', ctrl_names{c_idx});
 end
 yline(ax3, p.current_max, '--r', '3A Max');
-yline(p.current_min, '--k', '0A Min');
+yline(ax3, p.current_min, '--k', '0A Min');
 ylim(ax3, [0 3.1]); xlim(ax3, [0 T_final]);
 ylabel(ax3, 'Current (A)');
 grid(ax3, 'on');
@@ -252,39 +260,15 @@ tiledlayout(2, 4, 'TileSpacing', 'loose', 'Padding', 'loose');
 cats = categorical(ctrl_names);
 cats = reordercats(cats, ctrl_names);
 
-% Row 1: Tracking error & effort/smoothness
-nexttile;
-bar(cats, summary_rows.IAE_ms);
-title('Total IAE (m·s)'); ylabel('IAE (m·s)'); grid on;
+nexttile; bar(cats, summary_rows.IAE_ms);         title('Total IAE (m·s)');      ylabel('IAE (m·s)');    grid on;
+nexttile; bar(cats, summary_rows.PulsePeakErr_mm); title('Pulse Peak Error (mm)'); ylabel('Error (mm)');     grid on;
+nexttile; bar(cats, summary_rows.Energy_A2s);     title('Control Energy');        ylabel('Energy (A^2·s)'); grid on;
+nexttile; bar(cats, summary_rows.CurrentTV_A);    title('Current TV (A)');        ylabel('TV (A)');         grid on;
 
-nexttile;
-bar(cats, summary_rows.PulsePeakErr_mm);
-title('Pulse Peak Error (mm)'); ylabel('Error (mm)'); grid on;
-
-nexttile;
-bar(cats, summary_rows.Energy_A2s);
-title('Control Energy (A^2·s)'); ylabel('Energy (A^2·s)'); grid on;
-
-nexttile;
-bar(cats, summary_rows.CurrentTV_A);
-title('Current TV (A)'); ylabel('TV (A)'); grid on;
-
-% Row 2: Overshoot & settling time (Initial & Step)
-nexttile;
-bar(cats, summary_rows.Init_OS_pct);
-title('Initial Overshoot (%)'); ylabel('OS (%)'); grid on;
-
-nexttile;
-bar(cats, summary_rows.Init_Ts_s);
-title('Initial Settling Time (s)'); ylabel('Ts (s)'); grid on;
-
-nexttile;
-bar(cats, summary_rows.Step_OS_pct);
-title('Step Overshoot (%)'); ylabel('OS (%)'); grid on;
-
-nexttile;
-bar(cats, summary_rows.Step_Ts_s);
-title('Step Settling Time (s)'); ylabel('Ts (s)'); grid on;
+nexttile; bar(cats, summary_rows.Init_OS_pct);    title('Initial Overshoot (%)'); ylabel('OS (%)');         grid on;
+nexttile; bar(cats, summary_rows.Init_Ts_s);      title('Initial Settling (s)');    ylabel('Ts (s)');         grid on;
+nexttile; bar(cats, summary_rows.Step_OS_pct);    title('Step Overshoot (%)');    ylabel('OS (%)');         grid on;
+nexttile; bar(cats, summary_rows.Step_Ts_s);      title('Step Settling (s)');      ylabel('Ts (s)');         grid on;
 
 %% ========================================================================
 %  LOCAL FUNCTIONS

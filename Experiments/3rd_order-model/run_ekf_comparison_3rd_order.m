@@ -1,7 +1,9 @@
 %% run_ekf_comparison_3rd_order.m
-% Closed-loop comparison of Without-EKF vs. With-EKF across all four
-% cascaded controllers (PIDF+PI, LQI+PI, SMC+PI, AFSMC+PI) on the 3rd-order
-% nonlinear Quanser MAGLEV plant using identical ode45 settings.
+% Self-contained closed-loop comparison of Without-EKF vs. With-EKF across
+% all four cascaded controllers (PIDF+PI, LQI+PI, SMC+PI, AFSMC+PI) on the
+% 3rd-order nonlinear Quanser MAGLEV plant under reproducible position AWGN.
+% Uses interval-wise ode45 (step Ts = 1 ms) and embeds the RK4 + analytic
+% Jacobian + Van Loan Qd + Joseph covariance update logic internally.
 
 clear; clc; close all;
 
@@ -9,11 +11,11 @@ clear; clc; close all;
 noise_level = 'gentle';     % 'gentle' (10 um) | 'aggressive' (60 um)
 rng_seed    = 42;
 T_final     = 6.0;          % [s] Simulation duration
-Ts_ekf      = 1e-3;         % [s] EKF discrete update step (1 kHz)
+Ts          = 1e-3;         % [s] Discrete sampling & EKF update interval (1 kHz)
 
 ctrl_list = {'PIDF+PI', 'LQI+PI', 'SMC+PI', 'AFSMC+PI'};
 
-%% 2. Resolve Project Root, Output Directory & Load Parameters
+%% 2. Resolve Project Root, Output Folder & Load Parameters
 this_file  = mfilename('fullpath');
 script_dir = fileparts(this_file);
 proj_root  = find_project_root(script_dir);
@@ -61,26 +63,30 @@ cfg.smc.phi = 1e-2;
 cfg.af = S_afsmc.af;
 cfg.af.phi = 1e-2;
 
-%% 3. Generate Reproducible Position Sensor Noise on Uniform Grid
-dt_grid = 1e-3;
-t_grid  = (0:dt_grid:T_final)';
+%% 3. Generate Reproducible Position Sensor Noise & Internal EKF Settings
+N_steps = round(T_final / Ts);
+t_grid  = (0:N_steps)' * Ts;
 [w_x_grid, sigma_x_m] = generate_position_noise(t_grid, 'awgn', noise_level, rng_seed);
 
-% Balanced 2-state EKF tuning ([x_hat; v_hat])
 ekf_cfg = struct();
-ekf_cfg.Ts     = Ts_ekf;
-ekf_cfg.R_meas = sigma_x_m^2;
-ekf_cfg.Q_proc = diag([1e-11, 1e-5]);
-ekf_cfg.P0     = diag([(0.2e-3)^2, 0.01^2]);
+ekf_cfg.Ts           = Ts;
+ekf_cfg.m            = p.m;
+ekf_cfg.k            = p.k;
+ekf_cfg.g            = p.g;
+ekf_cfg.sigma_meas_m = sigma_x_m;
+ekf_cfg.q_acc        = 1e-6;                 % Continuous acceleration diffusion [m^2/s^3]
+ekf_cfg.x_floor_m    = 1e-4;
+ekf_cfg.i_bounds     = [p.current_min, p.current_max];
+ekf_cfg.P0           = diag([(0.1e-3)^2, (0.01)^2]);
 
 x_init    = 7.0e-3;
 v_init    = 0.0;
 i_init    = p.i0;
 x_ref_val = 6.0e-3;
 
-%% 4. Run Identical ode45 Solver for Both Modes ('No_EKF' and 'With_EKF')
+%% 4. Run Interval-Wise ode45 for 'No_EKF' and 'With_EKF'
 tic;
-ode_opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-8, 'MaxStep', 1e-3);
+ode_opts = odeset('RelTol', 1e-6, 'AbsTol', 1e-8);
 modes    = {'No_EKF', 'With_EKF'};
 sim_res  = struct();
 
@@ -92,13 +98,13 @@ for m_idx = 1:numel(modes)
         cname = ctrl_list{c_idx};
         key   = matlab.lang.makeValidName(cname);
 
-        sim_res.(mode_name).(key) = simulate_ode45_single_pass( ...
-            cname, use_ekf, T_final, ode_opts, t_grid, w_x_grid, ...
+        sim_res.(mode_name).(key) = simulate_interval_ode45( ...
+            cname, use_ekf, N_steps, Ts, w_x_grid, ode_opts, ...
             x_init, v_init, i_init, x_ref_val, p, cfg, ekf_cfg, kpe, kie, Kbi);
     end
 end
 elapsed_s = toc;
-fprintf('Completed all 8 ode45 simulations (4 controllers x 2 modes) in %.2f seconds.\n', elapsed_s);
+fprintf('Completed all 8 interval-wise ode45 runs (4 controllers x 2 modes) in %.2f s.\n', elapsed_s);
 
 %% 5. Build Numerical Comparison & Improvement Table
 comp_tbl = table();
@@ -129,7 +135,7 @@ for c_idx = 1:numel(ctrl_list)
                                 'EKF_PosRMSE_um', 'EKF_VelRMSE_mms'})]; %#ok<AGROW>
 end
 
-fprintf('\n===== WITH-EKF VS WITHOUT-EKF COMPARISON (%s AWGN: sigma_x = %.1f um, ode45) =====\n', ...
+fprintf('\n===== WITH-EKF VS WITHOUT-EKF COMPARISON (%s AWGN: sigma_x = %.1f um) =====\n', ...
     upper(noise_level), 1e6 * sigma_x_m);
 disp(comp_tbl);
 
@@ -152,7 +158,7 @@ for c_idx = 1:numel(ctrl_list)
 end
 plot(ax1, [0 T_final], [6.0 6.0], '--k', 'LineWidth', 1.25, 'DisplayName', 'Setpoint');
 ylabel(ax1, 'True Pos (mm)');
-title(ax1, sprintf('All 4 Cascaded Controllers WITH EKF Under %s AWGN (\\sigma_x = %.1f \\mum, ode45)', ...
+title(ax1, sprintf('All 4 Cascaded Controllers WITH EKF Under %s AWGN (\\sigma_x = %.1f \\mum)', ...
     noise_level, 1e6*sigma_x_m));
 lgd = legend(ax1, 'Orientation', 'horizontal', 'NumColumns', 5);
 lgd.Layout.Tile = 'north';
@@ -182,7 +188,7 @@ yline(ax4, p.voltage_max, '--r', '+24V', 'HandleVisibility', 'off');
 yline(ax4, p.voltage_min, '--k', '-24V', 'HandleVisibility', 'off');
 ylabel(ax4, 'Voltage (V)'); xlabel(ax4, 'Time (s)'); grid(ax4, 'on');
 
-%% 7. Figures 2..5: Per-Controller Comparison (No EKF vs With EKF: Transient & Steady-State Zoom)
+%% 7. Figures 2..5: Per-Controller Comparison (No EKF vs With EKF + Zoom)
 for c_idx = 1:numel(ctrl_list)
     cname = ctrl_list{c_idx};
     key   = matlab.lang.makeValidName(cname);
@@ -194,7 +200,7 @@ for c_idx = 1:numel(ctrl_list)
         'Color', 'w', 'Position', [90 + 25*c_idx, 70 + 20*c_idx, 1180, 760]);
     tl_c = tiledlayout(3, 2, 'TileSpacing', 'compact', 'Padding', 'compact');
 
-    % Row 1: Position (Transient 0..0.35s & Steady-state 1.0..1.5s)
+    % Position (0..0.35s & 1.0..1.5s)
     ax_p1 = nexttile(tl_c, 1); hold(ax_p1, 'on');
     plot(ax_p1, d_no.t, 1e3*d_no.x_true, '--', 'Color', [0.5 0.5 0.5], 'LineWidth', 1.2, 'DisplayName', 'No EKF');
     plot(ax_p1, d_ekf.t, 1e3*d_ekf.x_true, '-', 'Color', col_c, 'LineWidth', 1.5, 'DisplayName', 'With EKF');
@@ -211,7 +217,7 @@ for c_idx = 1:numel(ctrl_list)
     title(ax_p2, sprintf('%s — Steady-State Pos (1.0 - 1.5s)', cname));
     grid(ax_p2, 'on');
 
-    % Row 2: Coil Current (Transient 0..0.35s & Steady-state 1.0..1.5s)
+    % Current (0..0.35s & 1.0..1.5s)
     ax_i1 = nexttile(tl_c, 3); hold(ax_i1, 'on');
     plot(ax_i1, d_no.t, d_no.i, '--', 'Color', [0.55 0.55 0.55], 'LineWidth', 1.1);
     plot(ax_i1, d_ekf.t, d_ekf.i, '-', 'Color', col_c, 'LineWidth', 1.4);
@@ -224,7 +230,7 @@ for c_idx = 1:numel(ctrl_list)
     xlim(ax_i2, [1.0 1.5]); ylabel(ax_i2, 'Current (A)');
     title(ax_i2, 'Coil Current Steady-State (1.0 - 1.5s)'); grid(ax_i2, 'on');
 
-    % Row 3: Control Voltage (Transient 0..0.35s & Steady-state 1.0..1.5s)
+    % Voltage (0..0.35s & 1.0..1.5s)
     ax_v1 = nexttile(tl_c, 5); hold(ax_v1, 'on');
     plot(ax_v1, d_no.t, d_no.v_cmd, '-', 'Color', [0.75 0.75 0.75], 'LineWidth', 1.0);
     plot(ax_v1, d_ekf.t, d_ekf.v_cmd, '-', 'Color', col_c, 'LineWidth', 1.35);
@@ -245,7 +251,7 @@ end
 %% 8. Figure 6: Quantitative Comparison Bar Chart (No EKF vs With EKF)
 figure('Name', sprintf('Quantitative EKF Comparison (%s)', noise_level), ...
     'Color', 'w', 'Position', [140 110 1140 460]);
-tiledlayout(1, 4, 'TileSpacing', 'compact', 'Padding', 'compact');
+tiledlayout(1, 4, 'TileSpacing', 'loose', 'Padding', 'loose');
 
 cats = categorical(ctrl_list);
 cats = reordercats(cats, ctrl_list);
@@ -267,144 +273,171 @@ nexttile;
 bar(cats, [comp_tbl.RMSE_NoEKF_mm, comp_tbl.RMSE_EKF_mm]);
 title('Tracking RMSE (mm)'); ylabel('RMSE (mm)'); grid on;
 
-save(fullfile(results_dir, sprintf('ekf_comparison_%s_4ctrl_ode45.mat', noise_level)), ...
+save(fullfile(results_dir, sprintf('ekf_comparison_%s_4ctrl_selfcontained.mat', noise_level)), ...
     'sim_res', 'comp_tbl', 'sigma_x_m', 'rng_seed', 'ekf_cfg');
 
 %% ========================================================================
-%  LOCAL FUNCTIONS (Single-Pass ode45 + Online EKF State Cache)
+%  SELF-CONTAINED SIMULATION & EMBEDDED 2-STATE EKF LOGIC
 %  ========================================================================
-function res = simulate_ode45_single_pass(cname, use_ekf, T_final, ode_opts, ...
-    t_grid, w_x_grid, x_init, v_init, i_init, x_ref_val, p, cfg, ekf_cfg, kpe, kie, Kbi)
+function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ...
+    ode_opts, x_init, v_init, i_init, x_ref_val, p, cfg, ekf_cfg, kpe, kie, Kbi)
 
-    % Persistent EKF state updated at discrete Ts_ekf steps during ode45 calls
-    ekf_state = struct();
-    ekf_state.last_t = -inf;
-    ekf_state.step_k = 0;
-    ekf_state.xh     = x_init + w_x_grid(1);
-    ekf_state.vh     = v_init;
-    ekf_state.P      = ekf_cfg.P0;
-    ekf_state.log_t  = [];
-    ekf_state.log_xh = [];
-    ekf_state.log_vh = [];
+    st_curr = get_init_state(cname, x_init, v_init, i_init, cfg);
+    y0_meas = max(x_init + w_x_grid(1), ekf_cfg.x_floor_m + 1e-6);
 
-    X0 = get_init_state(cname, x_init, v_init, i_init, cfg);
+    ekf_st = ekf_init_local(y0_meas, v_init, ekf_cfg);
 
-    [t_sim, X_sim] = ode45(@(tt, st) ode_with_online_ekf(tt, st, cname, use_ekf, ...
-        p, cfg, x_ref_val, t_grid, w_x_grid, ekf_cfg, kpe, kie, Kbi), ...
-        [0, T_final], X0, ode_opts);
+    t_all     = 0.0;
+    X_all     = st_curr.';
+    x_hat_all = ekf_st.x(1);
+    v_hat_all = ekf_st.x(2);
+    ir_all    = i_init;
+    v_all     = p.v0;
+    dhat_all  = 0.0;
 
-    % Replay once along t_sim to collect exact control & EKF trajectories
-    ekf_replay = init_ekf_struct(x_init + w_x_grid(1), v_init, ekf_cfg.P0);
-    n_pts   = numel(t_sim);
-    x_true  = X_sim(:, 1);
-    v_true  = X_sim(:, 2);
-    i_act   = X_sim(:, 3);
+    i_prev_applied = min(max(i_init, ekf_cfg.i_bounds(1)), ekf_cfg.i_bounds(2));
 
-    w_x_sim = interp1(t_grid, w_x_grid, t_sim, 'linear', 'extrap');
-    x_meas  = max(x_true + w_x_sim, 1e-5);
+    for k = 1:N_steps
+        t_a     = (k - 1) * Ts;
+        t_b     = k * Ts;
+        i_start = st_curr(3);
 
-    x_hat_sim = x_meas;
-    v_hat_sim = v_true;
-    ir_v      = zeros(n_pts, 1);
-    v_cmd_v   = zeros(n_pts, 1);
-    dhat_v    = zeros(n_pts, 1);
-
-    for k_i = 1:n_pts
-        [ekf_replay, xh_k, vh_k] = step_ekf_if_due(ekf_replay, t_sim(k_i), ...
-            x_meas(k_i), i_act(k_i), p, ekf_cfg);
         if use_ekf
-            x_hat_sim(k_i) = xh_k;
-            v_hat_sim(k_i) = vh_k;
+            x_fb = ekf_st.x(1);
+            v_fb = ekf_st.x(2);
+        else
+            x_fb = max(st_curr(1) + w_x_grid(k), 1.5e-3);
+            v_fb = st_curr(2);
         end
-        [~, ir_k, v_k, d_k] = eval_controller_and_plant(t_sim(k_i), X_sim(k_i, :)', ...
-            cname, use_ekf, x_meas(k_i), x_hat_sim(k_i), v_hat_sim(k_i), ...
+
+        [~, ir_k, v_k, d_k] = cascade_rhs_fixed_fb(st_curr, cname, x_fb, v_fb, ...
             p, cfg, x_ref_val, kpe, kie, Kbi);
-        ir_v(k_i)    = ir_k;
-        v_cmd_v(k_i) = v_k;
-        dhat_v(k_i)  = d_k;
+
+        [t_seg, X_seg] = ode45(@(~, s) cascade_rhs_fixed_fb(s, cname, x_fb, v_fb, ...
+            p, cfg, x_ref_val, kpe, kie, Kbi), [t_a, t_b], st_curr, ode_opts);
+
+        st_curr = X_seg(end, :).';
+        i_end   = st_curr(3);
+
+        % Sample measurement at t_b and advance EKF using applied current over [t_a, t_b)
+        yk = max(st_curr(1) + w_x_grid(k + 1), ekf_cfg.x_floor_m + 1e-6);
+        if use_ekf
+            ekf_st = ekf_step_local(ekf_st, yk, i_prev_applied, ekf_cfg);
+        end
+        i_avg          = 0.5 * (i_start + i_end);
+        i_prev_applied = min(max(i_avg, ekf_cfg.i_bounds(1)), ekf_cfg.i_bounds(2));
+
+        n_s = numel(t_seg);
+        t_all     = [t_all; t_seg(2:end)]; %#ok<AGROW>
+        X_all     = [X_all; X_seg(2:end, :)]; %#ok<AGROW>
+        x_hat_all = [x_hat_all; repmat(ekf_st.x(1), n_s - 1, 1)]; %#ok<AGROW>
+        v_hat_all = [v_hat_all; repmat(ekf_st.x(2), n_s - 1, 1)]; %#ok<AGROW>
+        ir_all    = [ir_all; repmat(ir_k, n_s - 1, 1)]; %#ok<AGROW>
+        v_all     = [v_all; repmat(v_k, n_s - 1, 1)]; %#ok<AGROW>
+        dhat_all  = [dhat_all; repmat(d_k, n_s - 1, 1)]; %#ok<AGROW>
     end
 
+    x_true = X_all(:, 1);
+    v_true = X_all(:, 2);
+    i_act  = X_all(:, 3);
     e_true = x_true - x_ref_val;
-    T_span = t_sim(end) - t_sim(1);
+    T_span = t_all(end) - t_all(1);
+
+    if ~use_ekf
+        w_x_all   = interp1(t_grid_local(N_steps, Ts), w_x_grid, t_all, 'linear', 'extrap');
+        x_hat_all = max(x_true + w_x_all, 1.5e-3);
+        v_hat_all = v_true;
+    end
 
     res = struct();
-    res.t              = t_sim;
+    res.t              = t_all;
     res.x_true         = x_true;
     res.v_true         = v_true;
-    res.x_meas         = x_meas;
-    res.x_hat          = x_hat_sim;
-    res.v_hat          = v_hat_sim;
     res.e_true         = e_true;
-    res.i_ref          = ir_v;
+    res.x_hat          = x_hat_all;
+    res.v_hat          = v_hat_all;
+    res.i_ref          = ir_all;
     res.i              = i_act;
-    res.v_cmd          = v_cmd_v;
-    res.delta_hat      = dhat_v;
-    res.RMSE_mm        = 1e3 * sqrt(trapz(t_sim, e_true.^2) / T_span);
-    res.IAE_ms         = trapz(t_sim, abs(e_true));
+    res.v_cmd          = v_all;
+    res.delta_hat      = dhat_all;
+    res.RMSE_mm        = 1e3 * sqrt(trapz(t_all, e_true.^2) / T_span);
+    res.IAE_ms         = trapz(t_all, abs(e_true));
     res.CurrentTV_A    = sum(abs(diff(i_act)));
-    res.RMS_dV_V       = sqrt(trapz(t_sim, (v_cmd_v - p.v0).^2) / T_span);
-    res.VolSatDur_s    = trapz(t_sim, double(abs(v_cmd_v) >= p.voltage_max - 1e-4));
-    res.EstPosRMSE_um  = 1e6 * sqrt(mean((x_hat_sim - x_true).^2));
-    res.EstVelRMSE_mms = 1e3 * sqrt(mean((v_hat_sim - v_true).^2));
-
-    function dX = ode_with_online_ekf(tt, st, cn, flag_ekf, prm, c_cfg, xref, tg, wg, e_cfg, kp_i, ki_i, kb_i)
-        w_t = interp1(tg, wg, tt, 'linear', 'extrap');
-        ym  = max(st(1) + w_t, 1e-5);
-        if flag_ekf
-            [ekf_state, xh_now, vh_now] = step_ekf_if_due(ekf_state, tt, ym, st(3), prm, e_cfg);
-        else
-            xh_now = ym;
-            vh_now = st(2);
-        end
-        [dX, ~, ~, ~] = eval_controller_and_plant(tt, st, cn, flag_ekf, ym, ...
-            xh_now, vh_now, prm, c_cfg, xref, kp_i, ki_i, kb_i);
-    end
+    res.RMS_dV_V       = sqrt(trapz(t_all, (v_all - p.v0).^2) / T_span);
+    res.VolSatDur_s    = trapz(t_all, double(abs(v_all) >= p.voltage_max - 1e-4));
+    res.EstPosRMSE_um  = 1e6 * sqrt(mean((x_hat_all - x_true).^2));
+    res.EstVelRMSE_mms = 1e3 * sqrt(mean((v_hat_all - v_true).^2));
+end
+function val = i_init_or_prev(~, ~, i_end)
+    val = i_end;
 end
 
-function ekf_s = init_ekf_struct(xh0, vh0, P0)
-    ekf_s = struct('last_t', -inf, 'xh', max(xh0, 1e-3), 'vh', vh0, 'P', P0);
+function tg = t_grid_local(N_steps, Ts)
+    tg = (0:N_steps)' * Ts;
 end
 
-function [ekf_s, xh_out, vh_out] = step_ekf_if_due(ekf_s, t_now, y_meas, i_curr, p, ekf_cfg)
-    dt = ekf_cfg.Ts;
-    target_step = floor(t_now / dt + 1e-12);
-    prev_step   = floor(ekf_s.last_t / dt + 1e-12);
+function ekf_s = ekf_init_local(y0, v0, cfg)
+    [x_c, P_c] = ekf_correct_local(cfg.P0 * 0 + [max(y0, cfg.x_floor_m + 1e-4); v0], ...
+        cfg.P0, y0, cfg);
+    ekf_s = struct('x', x_c, 'P', P_c, 'step_idx', 0);
+end
 
-    if isinf(ekf_s.last_t)
-        ekf_s.last_t = t_now;
-        xh_out = ekf_s.xh;
-        vh_out = ekf_s.vh;
-        return;
-    end
+function ekf_s = ekf_step_local(prev_s, yk, i_prev, cfg)
+    i_clamped = min(max(i_prev, cfg.i_bounds(1)), cfg.i_bounds(2));
+    [x_pred, F] = ekf_rk4_transition_local(prev_s.x, i_clamped, cfg);
+    [~, A_lin]  = ekf_mech_dynamics_local(prev_s.x, i_clamped, cfg);
+    Qd          = ekf_van_loan_qd_local(A_lin, cfg.Ts, cfg.q_acc);
+    P_pred      = F * prev_s.P * F.' + Qd;
+    P_pred      = 0.5 * (P_pred + P_pred.');
 
-    if target_step > prev_step
-        n_steps = min(target_step - prev_step, 10);
-        for s_k = 1:n_steps
-            xh_s = max(ekf_s.xh, 1.5e-3);
-            ic_k = max(i_curr, 0.0);
+    [x_upd, P_upd] = ekf_correct_local(x_pred, P_pred, yk, cfg);
+    ekf_s = struct('x', x_upd, 'P', P_upd, 'step_idx', prev_s.step_idx + 1);
+end
 
-            acc_p = p.g - (p.k / (2.0 * p.m)) * (ic_k^2 / xh_s^2);
-            xp    = max(ekf_s.xh + dt * ekf_s.vh + 0.5 * dt^2 * acc_p, 1.5e-3);
-            vp    = ekf_s.vh + dt * acc_p;
+function [x_next, F] = ekf_rk4_transition_local(x, curr, cfg)
+    dt = cfg.Ts;
+    I2 = eye(2);
+    [k1, A1] = ekf_mech_dynamics_local(x, curr, cfg);                 D1 = A1;
+    [k2, A2] = ekf_mech_dynamics_local(x + 0.5*dt*k1, curr, cfg);     D2 = A2 * (I2 + 0.5*dt*D1);
+    [k3, A3] = ekf_mech_dynamics_local(x + 0.5*dt*k2, curr, cfg);     D3 = A3 * (I2 + 0.5*dt*D2);
+    [k4, A4] = ekf_mech_dynamics_local(x + dt*k3, curr, cfg);         D4 = A4 * (I2 + dt*D3);
 
-            F_jac = [1.0, dt; ...
-                     dt * (p.k * ic_k^2) / (p.m * xh_s^3), 1.0];
-            Pp    = F_jac * ekf_s.P * F_jac.' + ekf_cfg.Q_proc;
+    x_next = x + (dt / 6.0) * (k1 + 2*k2 + 2*k3 + k4);
+    F      = I2 + (dt / 6.0) * (D1 + 2*D2 + 2*D3 + D4);
+    x_next(1) = max(x_next(1), cfg.x_floor_m + 1e-5);
+end
 
-            H_jac = [1.0, 0.0];
-            innov = y_meas - xp;
-            S_cov = H_jac * Pp * H_jac.' + ekf_cfg.R_meas;
-            K_kal = (Pp * H_jac.') / S_cov;
+function [deriv, A] = ekf_mech_dynamics_local(x, curr, cfg)
+    gap   = max(x(1), cfg.x_floor_m + 1e-5);
+    vel   = x(2);
+    coeff = cfg.k / (2.0 * cfg.m);
+    deriv = [vel; cfg.g - coeff * (curr^2) / (gap^2)];
+    A     = [0.0, 1.0; 2.0 * coeff * (curr^2) / (gap^3), 0.0];
+end
 
-            ekf_s.xh = max(xp + K_kal(1) * innov, 1.5e-3);
-            ekf_s.vh = vp + K_kal(2) * innov;
-            ekf_s.P  = (eye(2) - K_kal * H_jac) * Pp;
-        end
-        ekf_s.last_t = t_now;
-    end
+function Qd = ekf_van_loan_qd_local(A, dt, q_acc)
+    G_diff = [0.0, 0.0; 0.0, q_acc];
+    M_mat  = [-A, G_diff; zeros(2), A.'] * dt;
+    EM     = expm(M_mat);
+    % Using standard forward/backward Van Loan block partition
+    E_pos  = expm([A, G_diff; zeros(2), -A.'] * dt);
+    Qd     = E_pos(1:2, 3:4) * E_pos(1:2, 1:2).';
+    Qd     = 0.5 * (Qd + Qd.');
+end
 
-    xh_out = ekf_s.xh;
-    vh_out = ekf_s.vh;
+function [x_out, P_out] = ekf_correct_local(x_pr, P_pr, y_meas, cfg)
+    H     = [1.0, 0.0];
+    R     = cfg.sigma_meas_m^2;
+    innov = y_meas - x_pr(1);
+    S     = P_pr(1, 1) + R;
+    K     = P_pr(:, 1) / S;
+
+    x_out    = x_pr + K * innov;
+    x_out(1) = max(x_out(1), cfg.x_floor_m + 1e-5);
+
+    B     = eye(2) - K * H;
+    P_out = B * P_pr * B.' + K * R * K.';
+    P_out = 0.5 * (P_out + P_out.');
 end
 
 function X0 = get_init_state(cname, x_init, v_init, i_init, cfg)
@@ -420,8 +453,8 @@ function X0 = get_init_state(cname, x_init, v_init, i_init, cfg)
     end
 end
 
-function [dX, ir_sat, v_sat, delta_hat] = eval_controller_and_plant(t, st, cname, ...
-    use_ekf, x_meas_t, xh_t, vh_t, p, cfg, x_ref_val, kpe, kie, Kbi) %#ok<INUSL>
+function [dX, ir_sat, v_sat, delta_hat] = cascade_rhs_fixed_fb(st, cname, ...
+    x_fb, v_fb, p, cfg, x_ref_val, kpe, kie, Kbi)
 
     x_true = st(1);
     v_true = st(2);
@@ -429,16 +462,9 @@ function [dX, ir_sat, v_sat, delta_hat] = eval_controller_and_plant(t, st, cname
     int_pi = st(4);
 
     pos_true = max(x_true, 1e-5);
+    x_fb_s   = max(x_fb, 1.5e-3);
+    e_fb     = x_fb_s - x_ref_val;
 
-    if use_ekf
-        x_fb = max(xh_t, 1.5e-3);
-        v_fb = vh_t;
-    else
-        x_fb = max(x_meas_t, 1.5e-3);
-        v_fb = v_true;
-    end
-
-    e_fb      = x_fb - x_ref_val;
     delta_hat = 0.0;
     extra_dX  = [];
 
@@ -446,7 +472,7 @@ function [dX, ir_sat, v_sat, delta_hat] = eval_controller_and_plant(t, st, cname
         case 'PIDF+PI'
             int_pid    = st(5);
             d_filt     = st(6);
-            e_pos      = x_ref_val - x_fb;
+            e_pos      = x_ref_val - x_fb_s;
             d_filt_dot = cfg.N_pid * (e_pos - d_filt);
             d_term     = cfg.Kd * cfg.N_pid * (e_pos - d_filt);
             ir_unsat   = p.i0 + cfg.Kp * e_pos + int_pid + d_term;
@@ -457,7 +483,7 @@ function [dX, ir_sat, v_sat, delta_hat] = eval_controller_and_plant(t, st, cname
         case 'LQI+PI'
             z_pos     = st(5);
             int_lqi   = st(6);
-            dx_pos    = x_fb - p.x0;
+            dx_pos    = x_fb_s - p.x0;
             delta_i   = -cfg.K_aug * [dx_pos; v_fb; z_pos];
             ir_unsat  = p.i0 + delta_i + int_lqi;
             ir_sat    = min(max(ir_unsat, p.current_min), p.current_max);
@@ -468,7 +494,7 @@ function [dX, ir_sat, v_sat, delta_hat] = eval_controller_and_plant(t, st, cname
         case 'SMC+PI'
             s_var    = v_fb + cfg.smc.lambda * e_fb;
             sat_s    = min(max(s_var / cfg.smc.phi, -1.0), 1.0);
-            radicand = (2.0 * p.m * x_fb^2 / p.k) * ...
+            radicand = (2.0 * p.m * x_fb_s^2 / p.k) * ...
                        (p.g + cfg.smc.lambda * v_fb + cfg.smc.eta * sat_s);
             i_cmd    = sqrt(max(radicand, 0.0));
             ir_sat   = min(max(i_cmd, p.current_min), p.current_max);
@@ -480,7 +506,7 @@ function [dX, ir_sat, v_sat, delta_hat] = eval_controller_and_plant(t, st, cname
             xi        = afsmc_fuzzy_basis(e_fb, s_var, cfg.af);
             delta_hat = theta_hat.' * xi;
             accel_cmd = p.g + cfg.af.lambda * v_fb + delta_hat + cfg.af.k_s * sat_s;
-            radicand  = (2.0 * p.m * x_fb^2 / p.k) * accel_cmd;
+            radicand  = (2.0 * p.m * x_fb_s^2 / p.k) * accel_cmd;
             i_cmd     = sqrt(max(radicand, 0.0));
             ir_sat    = min(max(i_cmd, p.current_min), p.current_max);
 
