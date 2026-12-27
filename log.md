@@ -297,7 +297,7 @@ To eliminate the ideal current-source simplification of the 2nd-order baseline a
 
 The electromagnetic force is \$F\_{\\mathrm{mag}}(x, I) \= \\frac{k I^2}{2 x^2}\$, and the total coil inductance varies with air gap \$x\$ as \$L\_{\\mathrm{eff}}(x) \= L \+ \\frac{k}{x}\$. Applying Newton's second law and Kirchhoff's voltage law yields the coupled 3rd-order nonlinear state equations:
 
-\$\$ \\begin{aligned} \\dot{x}\_1 &= x\_2 \\ \\dot{x}\_2 &= g \- \\frac{k}{2m}\\frac{x\_3^2}{x\_1^2} \\ \\dot{x}\_3 &= \\frac{-(R \+ R\_s)x\_3 \+ \\frac{k}{L}\\frac{x\_2}{x\_1^2}x\_3 \+ V}{L\_{\\mathrm{eff}}(x\_1)} \\end{aligned} \$\$
+\$\$ \\begin{aligned} \\dot{x}\_1 &= x\_2 \\ \\dot{x}\_2 &= g \- \\frac{k}{2m}\\frac{x\_3^2}{x\_1^2} \\ \\dot{x}\_3 &= \\frac{-(R \+ R\_s)x\_3 \+ k\\frac{x\_2}{x\_1^2}x\_3 \+ V}{L\_{\\mathrm{eff}}(x\_1)} \\end{aligned} \$\$
 
 where \$x\_1 \= x\$ is the ball air gap (m), \$x\_2 \= \\dot{x}\$ is ball velocity (m/s), \$x\_3 \= I\$ is coil current (A), \$R \= 10\\ \\Omega\$ is coil resistance, \$R\_s \= 1\\ \\Omega\$ is current-sense resistor, and \$V \\in \[-24, \+24\]\\text{ V}\$ is the applied coil voltage.
 
@@ -307,11 +307,11 @@ At the nominal Quanser operating gap \$x\_0 \= 0.006\\text{ m}\$ (\$6.0\\text{ m
 
 \$\$ I\_0 \= x\_0 \\sqrt{\\frac{2mg}{k}} \= 0.857627\\text{ A}, \\qquad V\_0 \= (R \+ R\_s) I\_0 \= 9.433901\\text{ V} \$\$
 
-Linearizing around \$(x\_0, 0, I\_0, V\_0)\$ gives \$\\Delta\\dot{\\mathbf{x}} \= A\\Delta\\mathbf{x} \+ B\\Delta V\$:
+Linearizing around \$(x\_0, 0, I\_0, V\_0)\$ with equilibrium effective inductance \$L\_{\\mathrm{eff},0} \= L \+ \\frac{k}{x\_0} \= 0.423333\\text{ H}\$ and back-EMF coupling gives \$\\Delta\\dot{\\mathbf{x}} \= A\\Delta\\mathbf{x} \+ B\\Delta V\$:
 
-\$\$ A \= \\begin{bmatrix} 0 & 1 & 0 \\ \\frac{2g}{x\_0} & 0 & \-\\frac{2g}{I\_0} \\ 0 & \\frac{k I\_0}{L x\_0^2} & \-\\frac{R \+ R\_s}{L} \\end{bmatrix} \= \\begin{bmatrix} 0 & 1 & 0 \\ 3270.0 & 0 & \-22.8771 \\ 0 & 3.7707 & \-26.6667 \\end{bmatrix}, \\qquad B \= \\begin{bmatrix} 0 \\ 0 \\ \\frac{1}{L} \\end{bmatrix} \= \\begin{bmatrix} 0 \\ 0 \\ 2.4242 \\end{bmatrix} \$\$
+\$\$ A \= \\begin{bmatrix} 0 & 1 & 0 \\ \\frac{2g}{x\_0} & 0 & \-\\frac{2g}{I\_0} \\ 0 & \\frac{k I\_0}{x\_0^2 L\_{\\mathrm{eff},0}} & \-\\frac{R \+ R\_s}{L\_{\\mathrm{eff},0}} \\end{bmatrix} \= \\begin{bmatrix} 0 & 1 & 0 \\ 3270.0 & 0 & \-22.8771 \\ 0 & 3.6736 & \-25.9842 \\end{bmatrix}, \\qquad B \= \\begin{bmatrix} 0 \\ 0 \\ \\frac{1}{L\_{\\mathrm{eff},0}} \\end{bmatrix} \= \\begin{bmatrix} 0 \\ 0 \\ 2.3619 \\end{bmatrix} \$\$
 
-- **Open-loop eigenvalues:** \$\\lambda\_1 \= \+56.87\\text{ s}^{-1}\$ (unstable mechanical mode), \$\\lambda\_2 \= \-57.49\\text{ s}^{-1}\$ (stable mechanical mode), and \$\\lambda\_3 \= \-26.05\\text{ s}^{-1}\$ (electrical coil mode).
+- **Open-loop eigenvalues:** \$\\lambda\_1 \= \+56.6777\\text{ s}^{-1}\$ (unstable mechanical mode), \$\\lambda\_2 \= \-55.7914\\text{ s}^{-1}\$ (stable mechanical mode), and \$\\lambda\_3 \= \-26.8675\\text{ s}^{-1}\$ (electrical coil mode), matching `Model/linearize_system.m` with \$L\_{\\mathrm{eff},0}\$ and back-EMF coupling.
 
 ### 9.4 Cascaded Controller Design via Analytical Pole Placement
 
@@ -403,24 +403,24 @@ The optimal linear baseline controller (**Cascaded LQI \+ PI**) was designed and
 | Initial position \$x(0)\$ | 7.0000 | mm (\$0.007000\\text{ m}\$) |
 | Reference position \$x\_{\\mathrm{ref}}\$ | 6.0000 | mm (\$0.006000\\text{ m}\$) |
 | Steady-state position | 6.0000 | mm (\$0.006000\\text{ m}\$) |
-| Steady-state error | \$9.164844 \\times 10^{-15}\$ | m (\$0.000000\\text{ mm}\$) |
+| Steady-state error | \$9.142848 \\times 10^{-15}\$ | m (\$0.000000\\text{ mm}\$) |
 | Maximum position | 7.0345 | mm (excursion above initial: \$0.0345\\text{ mm}\$) |
 | Minimum position | 5.7817 | mm (excursion below target: \$0.2183\\text{ mm}\$) |
-| Rise time | 0.039863 | s |
-| Settling time | 0.289299 | s (meets \$\< 0.30\\text{ s}\$ spec) |
+| Rise time | 0.039825 | s |
+| Settling time | 0.289356 | s (meets \$\< 0.30\\text{ s}\$ spec) |
 | Overshoot | 21.83 | % |
-| RMSE | 0.115861 | mm (\$1.158613 \\times 10^{-1}\\text{ mm}\$) |
-| MAE | 0.027491 | mm (\$2.749110 \\times 10^{-2}\\text{ mm}\$) |
-| IAE | \$5.498220 \\times 10^{-5}\$ | m·s |
-| ISE | \$2.684768 \\times 10^{-8}\$ | m²·s |
-| ITAE | \$4.326042 \\times 10^{-6}\$ | m·s² |
-| RMS \$\\Delta i\$ | 0.028653 | A |
-| RMS \$\\Delta v\$ | 1.816958 | V |
-| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.641959 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
-| Current range | \[0.815788, 1.276547\] | A |
+| RMSE | 0.115868 | mm (\$1.158683 \\times 10^{-1}\\text{ mm}\$) |
+| MAE | 0.027493 | mm (\$2.749298 \\times 10^{-2}\\text{ mm}\$) |
+| IAE | \$5.498596 \\times 10^{-5}\$ | m·s |
+| ISE | \$2.685092 \\times 10^{-8}\$ | m²·s |
+| ITAE | \$4.326610 \\times 10^{-6}\$ | m·s² |
+| RMS \$\\Delta i\$ | 0.028661 | A |
+| RMS \$\\Delta v\$ | 1.822526 | V |
+| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.642849 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
+| Current range | \[0.815800, 1.276802\] | A |
 | Current saturation duration | 0.000000 | s (well within \$\[0, 3\]\\text{ A}\$) |
-| Voltage range | \[-18.095057, 24.000000\] | V |
-| Voltage saturation duration | 0.014355 | s (brief initial transient clipping at \$+24\\text{ V}\$) |
+| Voltage range | \[-18.224724, 24.000000\] | V |
+| Voltage saturation duration | 0.014356 | s (brief initial transient clipping at \$+24\\text{ V}\$) |
 
 Compared to Cascaded PIDF+PI (34.17% overshoot, IAE \= \$8.68 \\times 10^{-5}\\text{ m}\\cdot\\text{s}\$), Cascaded LQI+PI achieves significantly lower overshoot (21.83%) and lower integrated absolute error (IAE \= \$5.50 \\times 10^{-5}\\text{ m}\\cdot\\text{s}\$) while retaining sub-0.30 s settling time (\$0.289\\text{ s}\$).  
 ---
@@ -434,24 +434,24 @@ The modular Simulink model (`lqi_cascade_simulink_nonlinear.slx`) was executed a
 | Initial position \$x(0)\$ | 7.0000 | mm (\$0.007000\\text{ m}\$) |
 | Reference position \$x\_{\\mathrm{ref}}\$ | 6.0000 | mm (\$0.006000\\text{ m}\$) |
 | Steady-state position | 6.0000 | mm (\$0.006000\\text{ m}\$) |
-| Steady-state error | \$9.233933 \\times 10^{-15}\$ | m (\$0.000000\\text{ mm}\$) |
+| Steady-state error | \$9.228729 \\times 10^{-15}\$ | m (\$0.000000\\text{ mm}\$) |
 | Maximum position | 7.0344 | mm (excursion above initial: \$0.0344\\text{ mm}\$) |
 | Minimum position | 5.7817 | mm (excursion below target: \$0.2183\\text{ mm}\$) |
-| Rise time | 0.022971 | s |
-| Settling time | 0.289299 | s |
+| Rise time | 0.022967 | s |
+| Settling time | 0.289316 | s |
 | Overshoot | 21.83 | % |
-| Steady-state current | 0.857627 | A (range \$\[0.815789, 1.271215\]\\text{ A}\$) |
+| Steady-state current | 0.857627 | A (range \$\[0.815801, 1.271520\]\\text{ A}\$) |
 | Current saturation duration | 0.000000 | s |
-| Steady-state voltage | 9.433901 | V (range \$\[-18.067324, 24.000000\]\\text{ V}\$) |
-| Voltage saturation duration | 0.014854 | s |
-| RMS \$\\Delta i\$ | 0.028652 | A |
-| RMS \$\\Delta v\$ | 1.823814 | V |
-| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.641871 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
-| RMSE | 0.1158615 | mm (\$1.158615 \\times 10^{-1}\\text{ mm}\$) |
-| MAE | 0.02749069 | mm (\$2.749069 \\times 10^{-2}\\text{ mm}\$) |
-| IAE | \$5.498137 \\times 10^{-5}\$ | m·s |
-| ISE | \$2.684777 \\times 10^{-8}\$ | m²·s |
-| ITAE | \$4.325923 \\times 10^{-6}\$ | m·s² |
+| Steady-state voltage | 9.433901 | V (range \$\[-18.195201, 24.000000\]\\text{ V}\$) |
+| Voltage saturation duration | 0.014856 | s |
+| RMS \$\\Delta i\$ | 0.028660 | A |
+| RMS \$\\Delta v\$ | 1.829373 | V |
+| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.642760 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
+| RMSE | 0.1158685 | mm (\$1.158685 \\times 10^{-1}\\text{ mm}\$) |
+| MAE | 0.02749257 | mm (\$2.749257 \\times 10^{-2}\\text{ mm}\$) |
+| IAE | \$5.498513 \\times 10^{-5}\$ | m·s |
+| ISE | \$2.685102 \\times 10^{-8}\$ | m²·s |
+| ITAE | \$4.326492 \\times 10^{-6}\$ | m·s² |
 
 ---
 
@@ -514,26 +514,26 @@ The modular Simulink model (`smc_cascade_simulink_nonlinear.slx`) was executed a
 | Steady-state error | \$6.071532 \\times 10^{-18}\$ | m (\$0.000000\\text{ mm}\$) |
 | Maximum position | 7.0344 | mm (excursion above initial: \$0.0344\\text{ mm}\$) |
 | Minimum position | 6.0000 | mm |
-| Rise time | 0.048888 | s |
-| Settling time | 0.101236 | s |
+| Rise time | 0.048889 | s |
+| Settling time | 0.101254 | s |
 | Overshoot | 0.00 | % |
-| Reaching time | 0.027674 | s |
+| Reaching time | 0.027680 | s |
 | In-boundary-layer fraction | 98.64 | % |
-| Maximum \$\|s\|\$ | 0.05672562 | m/s (\$5.672562 \\times 10^{-2}\\text{ m/s}\$) |
-| Final \$\|s\|\$ | \$7.773779 \\times 10^{-17}\$ | m/s |
-| Steady-state current | 0.857627 | A (range \$\[0.857627, 1.127480\]\\text{ A}\$) |
+| Maximum \$\|s\|\$ | 0.05672918 | m/s (\$5.672918 \\times 10^{-2}\\text{ m/s}\$) |
+| Final \$\|s\|\$ | \$7.979072 \\times 10^{-17}\$ | m/s |
+| Steady-state current | 0.857627 | A (range \$\[0.857627, 1.127494\]\\text{ A}\$) |
 | Current saturation duration | 0.000000 | s |
-| Steady-state voltage | 9.433901 | V (range \$\[1.893982, 24.000000\]\\text{ V}\$) |
-| Voltage saturation duration | 0.008174 | s |
-| RMS \$\\Delta i\$ | 0.023257 | A |
-| RMS \$\\Delta v\$ | 1.030057 | V |
-| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.081777 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
-| Current Total Variation (TV) | 0.5467485 | A (\$5.467485 \\times 10^{-1}\\text{ A}\$) |
-| RMSE | 0.1241904 | mm (\$1.241904 \\times 10^{-1}\\text{ mm}\$) |
-| MAE | 0.02078492 | mm (\$2.078492 \\times 10^{-2}\\text{ mm}\$) |
-| IAE | \$4.156984 \\times 10^{-5}\$ | m·s |
-| ISE | \$3.084649 \\times 10^{-8}\$ | m²·s |
-| ITAE | \$1.081715 \\times 10^{-6}\$ | m·s² |
+| Steady-state voltage | 9.433901 | V (range \$\[1.835436, 24.000000\]\\text{ V}\$) |
+| Voltage saturation duration | 0.008180 | s |
+| RMS \$\\Delta i\$ | 0.023260 | A |
+| RMS \$\\Delta v\$ | 1.031900 | V |
+| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.082011 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
+| Current Total Variation (TV) | 0.5468319 | A (\$5.468319 \\times 10^{-1}\\text{ A}\$) |
+| RMSE | 0.1241952 | mm (\$1.241952 \\times 10^{-1}\\text{ mm}\$) |
+| MAE | 0.02078629 | mm (\$2.078629 \\times 10^{-2}\\text{ mm}\$) |
+| IAE | \$4.157258 \\times 10^{-5}\$ | m·s |
+| ISE | \$3.084890 \\times 10^{-8}\$ | m²·s |
+| ITAE | \$1.081884 \\times 10^{-6}\$ | m·s² |
 
 ---
 
@@ -557,28 +557,28 @@ The intelligent adaptive sliding mode controller (**Cascaded AFSMC \+ PI**) was 
 | Initial position \$x(0)\$ | 7.0000 | mm (\$0.007000\\text{ m}\$) |
 | Reference position \$x\_{\\mathrm{ref}}\$ | 6.0000 | mm (\$0.006000\\text{ m}\$) |
 | Steady-state position | 6.0003 | mm (\$0.006000\\text{ m}\$) |
-| Steady-state error | \$3.184450 \\times 10^{-7}\$ | m (\$0.000318\\text{ mm}\$) |
+| Steady-state error | \$3.187309 \\times 10^{-7}\$ | m (\$0.000319\\text{ mm}\$) |
 | Maximum position | 7.0351 | mm (excursion above initial: \$0.0351\\text{ mm}\$) |
 | Minimum position | 5.9798 | mm (excursion below target: \$0.0202\\text{ mm}\$) |
 | Rise time | 0.051312 | s |
-| Settling time | 0.181998 | s |
+| Settling time | 0.181962 | s |
 | Overshoot | 2.02 | % |
-| RMSE | 0.1354187 | mm (\$1.354187 \\times 10^{-1}\\text{ mm}\$) |
-| MAE | 0.02834517 | mm (\$2.834517 \\times 10^{-2}\\text{ mm}\$) |
-| IAE | \$5.669034 \\times 10^{-5}\$ | m·s |
-| ISE | \$3.667646 \\times 10^{-8}\$ | m²·s |
-| ITAE | \$6.226854 \\times 10^{-6}\$ | m·s² |
-| Steady-state current | 0.857672 | A (range \$\[0.854471, 1.095804\]\\text{ A}\$) |
+| RMSE | 0.1354183 | mm (\$1.354183 \\times 10^{-1}\\text{ mm}\$) |
+| MAE | 0.02834485 | mm (\$2.834485 \\times 10^{-2}\\text{ mm}\$) |
+| IAE | \$5.668971 \\times 10^{-5}\$ | m·s |
+| ISE | \$3.667623 \\times 10^{-8}\$ | m²·s |
+| ITAE | \$6.227237 \\times 10^{-6}\$ | m·s² |
+| Steady-state current | 0.857672 | A (range \$\[0.854473, 1.095816\]\\text{ A}\$) |
 | Current saturation duration | 0.000000 | s (well within \$\[0, 3\]\\text{ A}\$) |
-| Steady-state voltage | 9.434426 | V (range \$\[6.433677, 24.000000\]\\text{ V}\$) |
-| Voltage saturation duration | 0.006287 | s (brief initial transient saturation) |
-| RMS \$\\Delta i\$ | 0.023368 | A |
-| RMS \$\\Delta v\$ | 0.899057 | V |
-| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.092126 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
-| Current Total Variation (TV) | 0.4826321 | A (\$4.826321 \\times 10^{-1}\\text{ A}\$) |
-| Maximum \$\|s\|\$ | 0.05674079 | m/s (\$5.674079 \\times 10^{-2}\\text{ m/s}\$) |
-| Final \$\|s\|\$ | \$1.177964 \\times 10^{-5}\$ | m/s |
-| Reaching time | 0.037913 | s |
+| Steady-state voltage | 9.434426 | V (range \$\[6.388221, 24.000000\]\\text{ V}\$) |
+| Voltage saturation duration | 0.006293 | s (brief initial transient saturation) |
+| RMS \$\\Delta i\$ | 0.023369 | A |
+| RMS \$\\Delta v\$ | 0.900168 | V |
+| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.092242 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
+| Current Total Variation (TV) | 0.4826509 | A (\$4.826509 \\times 10^{-1}\\text{ A}\$) |
+| Maximum \$\|s\|\$ | 0.05674399 | m/s (\$5.674399 \\times 10^{-2}\\text{ m/s}\$) |
+| Final \$\|s\|\$ | \$1.178079 \\times 10^{-5}\$ | m/s |
+| Reaching time | 0.037903 | s |
 | In-boundary-layer fraction | 98.10 | % |
 | \$\\hat{\\delta}\$ range | \[0.0000, 0.3569\] | \$\\text{m/s}^2\$ |
 | \$\\boldsymbol{\\theta}\$ parameter range | \[-0.1176, 0.7244\] | \$\\text{m/s}^2\$ (well within \$\[-6, 8\]\\text{ m/s}^2\$; projection duration: \$0.0000\\text{ s}\$) |
@@ -592,58 +592,58 @@ The modular Simulink model (`afsmc_cascade_simulink_nonlinear.slx`) was executed
 | Initial position \$x(0)\$ | 7.0000 | mm (\$0.007000\\text{ m}\$) |
 | Reference position \$x\_{\\mathrm{ref}}\$ | 6.0000 | mm (\$0.006000\\text{ m}\$) |
 | Steady-state position | 5.9997 | mm (\$0.006000\\text{ m}\$) |
-| Steady-state error | \$3.217889 \\times 10^{-7}\$ | m (\$0.000322\\text{ mm}\$) |
+| Steady-state error | \$3.218987 \\times 10^{-7}\$ | m (\$0.000322\\text{ mm}\$) |
 | Maximum position | 7.0351 | mm (excursion above initial: \$0.0351\\text{ mm}\$) |
 | Minimum position | 5.9798 | mm (excursion below target: \$0.0202\\text{ mm}\$) |
-| Rise time | 0.051317 | s |
-| Settling time | 0.181998 | s |
+| Rise time | 0.051314 | s |
+| Settling time | 0.181960 | s |
 | Overshoot | 2.02 | % |
-| Reaching time | 0.037935 | s |
+| Reaching time | 0.037931 | s |
 | In-boundary-layer fraction | 98.10 | % |
-| Maximum \$\|s\|\$ | 0.05673990 | m/s (\$5.673990 \\times 10^{-2}\\text{ m/s}\$) |
-| Final \$\|s\|\$ | \$1.177965 \\times 10^{-5}\$ | m/s |
+| Maximum \$\|s\|\$ | 0.05674292 | m/s (\$5.674292 \\times 10^{-2}\\text{ m/s}\$) |
+| Final \$\|s\|\$ | \$1.178079 \\times 10^{-5}\$ | m/s |
 | \$\\hat{\\delta}\$ range | \[0.0000, 0.3569\] | \$\\text{m/s}^2\$ |
 | \$\\boldsymbol{\\theta}\$ parameter range | \[-0.1176, 0.7244\] | \$\\text{m/s}^2\$ (well within \$\[-6, 8\]\\text{ m/s}^2\$; projection duration: \$0.0000\\text{ s}\$) |
-| Steady-state current | 0.857581 | A (range \$\[0.854471, 1.095804\]\\text{ A}\$) |
+| Steady-state current | 0.857581 | A (range \$\[0.854473, 1.095817\]\\text{ A}\$) |
 | Current saturation duration | 0.000000 | s (well within \$\[0, 3\]\\text{ A}\$) |
-| Steady-state voltage | 9.433440 | V (range \$\[6.434303, 24.000000\]\\text{ V}\$) |
-| Voltage saturation duration | 0.006510 | s |
-| RMS \$\\Delta i\$ | 0.023368 | A |
-| RMS \$\\Delta v\$ | 0.899554 | V |
-| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.092168 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
-| Current Total Variation (TV) | 0.4826314 | A (\$4.826314 \\times 10^{-1}\\text{ A}\$) |
-| RMSE | 0.1354199 | mm (\$1.354199 \\times 10^{-1}\\text{ mm}\$) |
-| MAE | 0.02834548 | mm (\$2.834548 \\times 10^{-2}\\text{ mm}\$) |
-| IAE | \$5.669095 \\times 10^{-5}\$ | m·s |
-| ISE | \$3.667712 \\times 10^{-8}\$ | m²·s |
-| ITAE | \$6.226836 \\times 10^{-6}\$ | m·s² |
+| Steady-state voltage | 9.433442 | V (range \$\[6.388440, 24.000000\]\\text{ V}\$) |
+| Voltage saturation duration | 0.006514 | s |
+| RMS \$\\Delta i\$ | 0.023370 | A |
+| RMS \$\\Delta v\$ | 0.900664 | V |
+| Control energy (\$\\int \\Delta i^2 dt\$) | \$1.092283 \\times 10^{-3}\$ | \$\\text{A}^2\\cdot\\text{s}\$ |
+| Current Total Variation (TV) | 0.4826537 | A (\$4.826314 \\times 10^{-1}\\text{ A}\$) |
+| RMSE | 0.1354195 | mm (\$1.354195 \\times 10^{-1}\\text{ mm}\$) |
+| MAE | 0.02834510 | mm (\$2.834510 \\times 10^{-2}\\text{ mm}\$) |
+| IAE | \$5.669019 \\times 10^{-5}\$ | m·s |
+| ISE | \$3.667688 \\times 10^{-8}\$ | m²·s |
+| ITAE | \$6.227206 \\times 10^{-6}\$ | m·s² |
 
 ---
 
 ### 9.9 12-Second Phased Comparison & Baseline Position-Sensor AWGN Sensitivity (No Estimator)
 
-#### 9.9.1 Standardized 12-Second Phased Comparison (Tracking, Step & External Disturbances)
+#### 9.9.1 Standardized 10.5-Second Phased Comparison (Tracking, Step & External Disturbances)
 
-The four cascaded controllers were evaluated across an extended 12-second multi-phase benchmark script (`compare_4controllers_3rd_order.m`) designed to test regulation, tracking agility, pulse rejection, and harmonic disturbance mitigation under identical 3rd-order Quanser MAGLEV dynamics:
+The four cascaded controllers were evaluated across an extended 10.5-second multi-phase benchmark script (`compare_4controllers_3rd_order.m`) designed to test regulation, tracking agility, pulse rejection, and harmonic disturbance mitigation under identical 3rd-order Quanser MAGLEV dynamics:
 
-- **Phase 1 (\$t \\in \[0, 3\]\\text{ s}\$):** Initial regulation from \$x(0) \= 7.0\\text{ mm}\$ to \$x\_{\\mathrm{ref}} \= 6.0\\text{ mm}\$.  
-- **Phase 2 (\$t \\in \[3, 6\]\\text{ s}\$):** Setpoint step from \$6.0\\text{ mm} \\to 5.2\\text{ mm} \\to 6.0\\text{ mm}\$.  
-- **Phase 3 (\$t \\in \[6, 9\]\\text{ s}\$):** External acceleration force pulse \$+0.8\\text{ m/s}^2\$ applied during \$t \\in \[6.5, 7.0\]\\text{ s}\$.  
-- **Phase 4 (\$t \\in \[9, 12\]\\text{ s}\$):** Sinusoidal external disturbance \$d(t) \= 0.4\\sin(4\\pi(t-9))\\text{ m/s}^2\$.
+- **Phase 1 (\$t \\in \[0, 1.5\]\\text{ s}\$):** Initial regulation from \$x(0) \= 7.0\\text{ mm}\$ to \$x\_{\\mathrm{ref}} \= 6.0\\text{ mm}\$.  
+- **Phase 2 (\$t \\in \[1.5, 4.5\]\\text{ s}\$):** Setpoint step from \$6.0\\text{ mm} \\to 5.2\\text{ mm} \\to 6.0\\text{ mm}\$.  
+- **Phase 3 (\$t \\in \[4.5, 7.5\]\\text{ s}\$):** External acceleration force pulse \$+0.8\\text{ m/s}^2\$ applied during \$t \\in \[5.0, 5.5\]\\text{ s}\$.  
+- **Phase 4 (\$t \\in \[7.5, 10.5\]\\text{ s}\$):** Sinusoidal external disturbance \$d(t) \= 0.4\\sin(4\\pi(t-7.5))\\text{ m/s}^2\$.
 
 | Metric | PIDF \+ PI | LQI \+ PI | SMC \+ PI | AFSMC \+ PI |
 | :---- | ----: | ----: | ----: | ----: |
-| Initial Overshoot (%) | 34.267 | 21.829 | 0.000 | 2.0203 |
-| Initial Settling Time (s) | 0.29272 | 0.28953 | 0.10138 | 0.18247 |
-| Step Overshoot (%) | 176.57 | 0.000 | 0.000 | 1.444 |
-| Step Settling Time (s) | 0.46844 | 0.32266 | 0.090832 | 0.082823 |
-| Overall RMSE (mm) | 0.22149 | 0.095531 | 0.071716 | 0.082088 |
-| Pulse Peak Error (mm) | 0.43419 | 0.060231 | 0.080000 | 0.126700 |
-| Recovery After Pulse (s) | 0.22528 | 0.077943 | 0.013857 | 0.32662 |
-| Overall IAE (m·s) | 0.0011454 | 0.0002983 | 0.00020479 | 0.00033821 |
-| Control Energy (\$\\text{A}^2\\cdot\\text{s}\$) | 0.044736 | 0.021707 | 0.022690 | 0.023249 |
-| RMS \$\\Delta V\$ (V) | 1.1742 | 0.87458 | 0.72379 | 0.64314 |
-| Current Total Variation (A) | 4.5691 | 1.8811 | 1.7646 | 1.7195 |
+| Initial Overshoot (%) | 34.254 | 21.828 | 0.000 | 2.0199 |
+| Initial Settling Time (s) | 0.29271 | 0.28948 | 0.10147 | 0.18228 |
+| Step Overshoot (%) | 176.52 | 0.000 | 0.000 | 1.5148 |
+| Step Settling Time (s) | 0.46847 | 0.32254 | 0.091187 | 0.082434 |
+| Overall RMSE (mm) | 0.23675 | 0.10213 | 0.076666 | 0.087729 |
+| Pulse Peak Error (mm) | 0.43413 | 0.060227 | 0.080000 | 0.126700 |
+| Recovery After Pulse (s) | 0.22543 | 0.07794 | 0.013845 | 0.32681 |
+| Overall IAE (m·s) | 0.0011453 | 0.0002983 | 0.00020479 | 0.00033806 |
+| Control Energy (\$\\text{A}^2\\cdot\\text{s}\$) | 0.044736 | 0.021708 | 0.022691 | 0.02326 |
+| RMS \$\\Delta V\$ (V) | 1.2592 | 0.93715 | 0.77528 | 0.68874 |
+| Current Total Variation (A) | 4.5691 | 1.882 | 1.765 | 1.7196 |
 
 #### 9.9.2 Baseline Position-Sensor AWGN Sensitivity (No Estimator)
 
@@ -664,39 +664,40 @@ To quantify raw sensitivity to sensor measurement noise prior to state estimatio
 
 | Metric | PIDF \+ PI | LQI \+ PI | SMC \+ PI | AFSMC \+ PI |
 | :---- | ----: | ----: | ----: | ----: |
-| RMSE (mm) | 0.094274 | 0.068114 | 0.072415 | 0.079062 |
-| IAE (m·s) | 0.00028858 | 0.00011494 | \$9.5487\\times10^{-5}\$ | 0.00011133 |
-| Current Total Variation (A) | 144.55 | 75.967 | 73.470 | 46.413 |
-| RMS \$\\Delta I\$ (A) | 0.038109 | 0.027793 | 0.025268 | 0.019569 |
-| RMS \$\\Delta V\$ (V) | 12.241 | 6.7251 | 6.4957 | 4.1428 |
-| Control Energy (\$\\text{A}^2\\cdot\\text{s}\$) | 0.0087136 | 0.0046346 | 0.0038307 | 0.0022976 |
-| Voltage Saturation Duration (s) | 1.1977 | 0.12717 | 0.10202 | 0.0083583 |
+| RMSE (mm) | 0.10452 | 0.068139 | 0.072454 | 0.079178 |
+| IAE (m·s) | 0.00038199 | 0.00011541 | \$9.6135\\times10^{-5}\$ | 0.00011151 |
+| Current Total Variation (A) | 166.14 | 90.92 | 87.929 | 57.512 |
+| RMS \$\\Delta I\$ (A) | 0.038984 | 0.028077 | 0.025579 | 0.019886 |
+| RMS \$\\Delta V\$ (V) | 13.984 | 7.9718 | 7.7187 | 5.1122 |
+| Control Energy (\$\\text{A}^2\\cdot\\text{s}\$) | 0.0091186 | 0.00473 | 0.0039258 | 0.0023726 |
+| Voltage Saturation Duration (s) | 1.777 | 0.25532 | 0.21618 | 0.025917 |
 
-- **Key Engineering Takeaways:** While all four cascaded controllers successfully maintain position regulation around \$6.0\\text{ mm}\$ under raw unfiltered AWGN, high-frequency noise strongly excites actuator control chattering and Current Total Variation. PIDF+PI suffers extreme degradation under aggressive noise (\$\\text{Current TV} \= 144.55\\text{ A}\$, \$\\text{RMS } \\Delta V \= 12.241\\text{ V}\$, and \$1.1977\\text{ s}\$ of amplifier voltage saturation). In contrast, AFSMC+PI delivers the lowest control energy (\$0.00230\\text{ A}^2\\cdot\\text{s}\$), least Current TV (\$46.41\\text{ A}\$), and negligible voltage saturation (\$0.00836\\text{ s}\$). This clear differentiation establishes the baseline need for closed-loop Extended Kalman Filter (EKF) state estimation.
+- **Key Engineering Takeaways:** While all four cascaded controllers successfully maintain position regulation around \$6.0\\text{ mm}\$ under raw unfiltered AWGN, high-frequency noise strongly excites actuator control chattering and Current Total Variation. PIDF+PI suffers extreme degradation under aggressive noise (\$\\text{Current TV} \= 166.14\\text{ A}\$, \$\\text{RMS } \\Delta V \= 13.984\\text{ V}\$, and \$1.777\\text{ s}\$ of amplifier voltage saturation). In contrast, AFSMC+PI delivers the lowest control energy (\$0.00237\\text{ A}^2\\cdot\\text{s}\$), least Current TV (\$57.51\\text{ A}\$), and negligible voltage saturation (\$0.0259\\text{ s}\$). This clear differentiation establishes the baseline need for closed-loop Extended Kalman Filter (EKF) state estimation.  
+- **Fairness Audit Alignment (27 Dec 2026):** Rerunning `run_noise_4controllers_3rd_order.m` (\$\\sigma\_x \= 60.0\\ \\mu\\text{m}\$ AWGN, seed 42\) with the shared discrete first-order filtered differentiator (\$N \= 500\\text{ s}^{-1}\$) in `No-EKF` mode removes the state-space controllers' hidden true-velocity advantage, yielding RMSE / Current TV / Voltage Saturation of **PIDF+PI** (\$0.10845\\text{ mm}\$, \$166.06\\text{ A}\$, \$1.7775\\text{ s}\$), **LQI+PI** (\$0.19911\\text{ mm}\$, \$252.13\\text{ A}\$, \$4.6301\\text{ s}\$), **SMC+PI** (\$0.37963\\text{ mm}\$, \$227.33\\text{ A}\$, \$3.7344\\text{ s}\$), and **AFSMC+PI** (\$0.19524\\text{ mm}\$, \$242.48\\text{ A}\$, \$4.2986\\text{ s}\$), confirming that raw differentiation without EKF penalizes state-feedback controllers under aggressive noise.
 
 #### 9.9.3 Closed-Loop 2-State EKF State Estimation & Comparative Evaluation (With-EKF vs. Without-EKF)
 
-To rigorously address position-sensor noise and evaluate observer-based feedback under coupled 3rd-order electromechanical dynamics, a self-contained interval-wise `ode45` simulation script (`Experiments/3rd_order-model/run_ekf_comparison_3rd_order.m`, \$T \= 6.0\\text{ s}\$, \$T\_s \= 1\\text{ ms}\$, `RelTol = 1e-6`, `AbsTol = 1e-8`, seed 42, outputs saved in `Results/3rd_Order_Quanser/Estimator_EKF/`) was executed. The observer embeds a 2-state mechanical EKF (\$\\hat{\\mathbf{x}} \= \[\\hat{x},\\ \\hat{v}\]^\\mathsf{T}\$) utilizing Runge–Kutta 4th-order (RK4) state propagation (\$\\ddot{x} \= g \- \\frac{k}{2m}\\frac{i^2}{x^2}\$), analytical discrete RK4 Jacobian evaluation, Van Loan continuous process covariance discretization (\$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\\text{ m}^2/\\text{s}^3\$), and numerically stable Joseph-form covariance updates.  
+To rigorously address position-sensor noise and evaluate observer-based feedback under coupled 3rd-order electromechanical dynamics, a self-contained interval-wise `ode45` simulation script (`Experiments/3rd_order-model/run_ekf_comparison_3rd_order.m`, \$T \= 6.0\\text{ s}\$, \$T\_s \= 1\\text{ ms}\$, `RelTol = 1e-6`, `AbsTol = 1e-8`, seed 42, outputs saved in `Results/3rd_Order_Quanser/Estimator_EKF/`) was executed. To ensure a fair like-for-like comparison in `No_EKF` mode, all four controllers receive velocity from a shared discrete first-order filtered differentiator (\$N \= N\_{\\mathrm{pid}} \= 500\\text{ s}^{-1}\$) acting on the noisy position measurement rather than accessing true plant velocity. The observer embeds a 2-state mechanical EKF (\$\\hat{\\mathbf{x}} \= \[\\hat{x},\\ \\hat{v}\]^\\mathsf{T}\$) utilizing Runge–Kutta 4th-order (RK4) state propagation (\$\\ddot{x} \= g \- \\frac{k}{2m}\\frac{i^2}{x^2}\$), analytical discrete RK4 Jacobian evaluation, Van Loan continuous process covariance discretization (\$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\\text{ m}^2/\\text{s}^3\$), and numerically stable Joseph-form covariance updates.  
 **Table 1 — Gentle Position AWGN (\$\\sigma\_x \= 10.0\\ \\mu\\text{m}\$, \$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\\text{ m}^2/\\text{s}^3\$):**
 
 | Controller | RMSE No-EKF (mm) | RMSE EKF (mm) | Current TV No-EKF (A) | Current TV EKF (A) | RMS \$\\Delta V\$ No-EKF (V) | RMS \$\\Delta V\$ EKF (V) | Sat. Dur. No-EKF (s) | Sat. Dur. EKF (s) | EKF Pos. RMSE (\$\\mu\\text{m}\$) | EKF Vel. RMSE (mm/s) |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
-| PIDF \+ PI | 0.085090 | 0.084473 | 36.338 | 4.9244 (86.4% \$\\downarrow\$) | 4.5390 | 0.95318 (79.0% \$\\downarrow\$) | 0.013058 | 0.0090125 | 4.2960 | 0.35189 |
-| LQI \+ PI | 0.066574 | 0.066327 | 16.711 | 8.4505 (49.4% \$\\downarrow\$) | 2.0525 | 1.7054 (16.9% \$\\downarrow\$) | 0.018025 | 0.027027 | 4.2821 | 0.39559 |
-| SMC \+ PI | 0.071248 | 0.072228 | 15.792 | 7.7411 (51.0% \$\\downarrow\$) | 1.7017 | 1.0142 (40.4% \$\\downarrow\$) | 0.0080125 | 0.0080125 | 3.8051 | 0.30776 |
-| AFSMC \+ PI | 0.077562 | 0.078103 | 9.7950 | 4.0779 (58.4% \$\\downarrow\$) | 1.1092 | 0.67344 (39.3% \$\\downarrow\$) | 0.0070125 | 0.0070125 | 3.7479 | 0.29086 |
+| PIDF \+ PI | 0.089366 | 0.087839 | 45.32 | 2.103 (95.4% \$\\downarrow\$) | 4.636 | 0.59877 (87.1% \$\\downarrow\$) | 0.013065 | 0.0070125 | 3.9596 | 0.30468 |
+| LQI \+ PI | 0.07043 | 0.066319 | 154.27 | 8.4601 (94.5% \$\\downarrow\$) | 14.256 | 1.7094 (88.0% \$\\downarrow\$) | 1.743 | 0.027027 | 4.2854 | 0.39753 |
+| SMC \+ PI | 0.078964 | 0.072232 | 152.34 | 7.7457 (94.9% \$\\downarrow\$) | 14.149 | 1.016 (92.8% \$\\downarrow\$) | 1.62 | 0.0080125 | 3.8063 | 0.30784 |
+| AFSMC \+ PI | 0.079518 | 0.078103 | 103.27 | 4.0794 (96.1% \$\\downarrow\$) | 9.9642 | 0.67443 (93.2% \$\\downarrow\$) | 0.57344 | 0.0070125 | 3.7461 | 0.29082 |
 
 **Table 2 — Aggressive Position AWGN (\$\\sigma\_x \= 60.0\\ \\mu\\text{m}\$, \$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\\text{ m}^2/\\text{s}^3\$):**
 
 | Controller | RMSE No-EKF (mm) | RMSE EKF (mm) | Current TV No-EKF (A) | Current TV EKF (A) | RMS \$\\Delta V\$ No-EKF (V) | RMS \$\\Delta V\$ EKF (V) | Sat. Dur. No-EKF (s) | Sat. Dur. EKF (s) | EKF Pos. RMSE (\$\\mu\\text{m}\$) | EKF Vel. RMSE (mm/s) |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
-| PIDF \+ PI | 0.105250 | 0.091503 (13.1% \$\\uparrow\$) | 165.820 | 24.165 (85.4% \$\\downarrow\$) | 16.836 | 3.1580 (81.2% \$\\downarrow\$) | 2.483100 | 0.0090125 | 19.223 | 1.16520 |
-| LQI \+ PI | 0.067828 | 0.073492 (-8.4% \$\\downarrow\$) | 92.836 | 37.513 (59.6% \$\\downarrow\$) | 9.1907 | 4.0905 (55.5% \$\\downarrow\$) | 0.417290 | 0.030024 | 19.121 | 1.19800 |
-| SMC \+ PI | 0.072067 | 0.078924 (-9.5% \$\\downarrow\$) | 89.979 | 38.139 (57.6% \$\\downarrow\$) | 8.9507 | 4.0033 (55.3% \$\\downarrow\$) | 0.365120 | 0.0080125 | 18.995 | 1.16270 |
-| AFSMC \+ PI | 0.078597 | 0.086194 (-9.7% \$\\downarrow\$) | 58.144 | 19.635 (66.2% \$\\downarrow\$) | 5.9328 | 2.0842 (64.9% \$\\downarrow\$) | 0.061470 | 0.0060125 | 19.001 | 1.13310 |
+| PIDF \+ PI | 0.12505 | 0.10637 (14.9% \$\\downarrow\$) | 186.52 | 8.7805 (95.3% \$\\downarrow\$) | 16.467 | 1.0674 (93.5% \$\\downarrow\$) | 2.6327 | 0.0070125 | 19.086 | 1.1323 |
+| LQI \+ PI | 1.046 | 0.073485 (93.0% \$\\downarrow\$) | 268.38 | 37.538 (86.0% \$\\downarrow\$) | 21.649 | 4.097 (81.1% \$\\downarrow\$) | 5.4667 | 0.030024 | 19.12 | 1.1981 |
+| SMC \+ PI | 0.58698 | 0.078927 (86.6% \$\\downarrow\$) | 228.83 | 38.161 (83.3% \$\\downarrow\$) | 19.24 | 4.0086 (79.2% \$\\downarrow\$) | 4.2651 | 0.0080125 | 18.996 | 1.1628 |
+| AFSMC \+ PI | 0.64888 | 0.086193 (86.7% \$\\downarrow\$) | 251.43 | 19.642 (92.2% \$\\downarrow\$) | 20.55 | 2.0873 (89.8% \$\\downarrow\$) | 5.0556 | 0.0060125 | 18.998 | 1.1329 |
 
-- **Actuator & Saturation Relief:** Across both noise regimes, integrating the 2-state EKF reduces Current Total Variation by 49.4%–86.4% (gentle) and 57.6%–85.4% (aggressive), reduces voltage ripple RMS \$\\Delta V\$ by 16.9%–81.2%, and eliminates severe amplifier saturation under \$60\\ \\mu\\text{m}\$ noise (e.g., PIDF+PI saturation drops from \$2.4831\\text{ s}\$ to \$0.0090\\text{ s}\$, and AFSMC+PI drops from \$0.0615\\text{ s}\$ to \$0.0060\\text{ s}\$).  
-- **Estimation Accuracy & Trade-Off Note:** The EKF maintains sub-sensor position estimation error (\~\$3.75\\text{--}4.30\\ \\mu\\text{m}\$ under \$10\\ \\mu\\text{m}\$ noise; \~\$19.0\\text{--}19.2\\ \\mu\\text{m}\$ under \$60\\ \\mu\\text{m}\$ noise) and smooth velocity estimates (\~\$0.29\\text{--}0.40\\text{ mm/s}\$ and \~\$1.13\\text{--}1.20\\text{ mm/s}\$). In state-feedback controllers (LQI+PI, SMC+PI, AFSMC+PI) where the No-EKF baseline used clean internal plant velocity while With-EKF uses discrete \$1\\text{ ms}\$ ZOH estimated velocity with conservative process diffusion \$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\\text{ m}^2/\\text{s}^3\$, smoothing actuator chatter introduces a modest tracking RMSE trade-off (+0.7% to \+1.4% under \$10\\ \\mu\\text{m}\$; \+8.4% to \+9.7% under \$60\\ \\mu\\text{m}\$), whereas AFSMC+PI with EKF achieves the lowest overall actuator stress (\$\\text{Current TV} \= 19.635\\text{ A}\$, \$\\text{RMS } \\Delta V \= 2.0842\\text{ V}\$, \$\\text{SatDur} \= 0.0060\\text{ s}\$ at \$60\\ \\mu\\text{m}\$).
+- **Actuator & Saturation Relief:** Across both noise regimes, integrating the 2-state EKF improves tracking RMSE across all four controllers (by 1.7%–8.5% under \$10\\ \\mu\\text{m}\$ noise and 14.9%–93.0% under \$60\\ \\mu\\text{m}\$ noise), reduces Current Total Variation by 94.5%–96.1% (gentle) and 83.3%–95.3% (aggressive), reduces voltage ripple RMS \$\\Delta V\$ by 87.1%–93.2% (gentle) and 79.2%–93.5% (aggressive), and eliminates severe amplifier saturation under \$60\\ \\mu\\text{m}\$ noise (e.g., PIDF+PI saturation drops from \$2.6327\\text{ s}\$ to \$0.0070\\text{ s}\$, and AFSMC+PI drops from \$5.0556\\text{ s}\$ to \$0.0060\\text{ s}\$).  
+- **Estimation Accuracy & Standardized Differentiator Comparison:** The EKF maintains sub-sensor position estimation error (\~\$3.75\\text{--}4.29\\ \\mu\\text{m}\$ under \$10\\ \\mu\\text{m}\$ noise; \~\$19.00\\text{--}19.12\\ \\mu\\text{m}\$ under \$60\\ \\mu\\text{m}\$ noise) and smooth velocity estimates (\~\$0.29\\text{--}0.40\\text{ mm/s}\$ and \~\$1.13\\text{--}1.20\\text{ mm/s}\$). Whereas raw discrete differentiation (\$N \= 500\\text{ s}^{-1}\$) in `No_EKF` mode amplifies high-frequency measurement noise into severe velocity chatter—degrading \$60\\ \\mu\\text{m}\$ tracking RMSE to \$0.587\\text{--}1.046\\text{ mm}\$ and causing \$4.27\\text{--}5.47\\text{ s}\$ of amplifier saturation in state-feedback controllers—the EKF restores sub-\$0.11\\text{ mm}\$ tracking across all controllers, with AFSMC+PI \+ EKF achieving the lowest actuator stress (\$\\text{Current TV} \= 19.642\\text{ A}\$, \$\\text{RMS } \\Delta V \= 2.0873\\text{ V}\$, \$\\text{SatDur} \= 0.0060\\text{ s}\$ at \$60\\ \\mu\\text{m}\$).
 
 ---
 
@@ -708,7 +709,8 @@ To support live defense demonstrations and interactive robustness testing on the
 - **Controller & Estimator Controls:** Instant switching among all four cascaded controllers (PIDF+PI, LQI+PI, SMC+PI, AFSMC+PI), toggleable 2-State EKF (RK4 \+ Van Loan \$Q\_d\$ \+ Joseph covariance update) vs. No-EKF raw sensor feedback, configurable AWGN position noise (\$0\\text{--}500\\ \\mu\\text{m}\$ with \$0\$ / \$10\$ / \$60\\ \\mu\\text{m}\$ presets), reproducible RNG seed, and manual EKF process noise (\$q\_{\\mathrm{acc}}\$) tuning.  
 - **Manual Disturbance & Setpoint Injection:** Interactive buttons for real-time Step \$\\pm 0.8\\text{ mm}\$ reference changes, Force Pulse \$\\pm 0.8\\text{ m/s}^2\$ (\$0.5\\text{ s}\$ duration), \$2\\text{ Hz}\$ Sinusoidal disturbance toggle, Clear Manual, Run/Pause, Reset, and E-STOP, plus PNG and CSV export.  
 - **Multi-Tab Telemetry & Physically Scaled Gap Gauge:** Includes four analytical tabs (Live Tracking with dual-axis Current/Voltage telemetry, 4-Controller Overlay, EKF Comparison with benchmark table, and a controller-aware AFSMC Fuzzy tab), a 6-metric KPI strip (RMSE, Current TV, RMS \$\\Delta V\$, Sat Dur, EKF Pos, EKF Vel), a timestamped Event Log, and a vertical Maglev Gap Gauge oriented with \$0\\text{ mm}\$ at the electromagnet face (copper coil windings above, positive air gap downward to the steel sphere, reference guide line, and lower pedestal at \$12.2\\text{ mm}\$) paired with timeline scrubbing.  
-- **Final Polish & Physical Contact Guards (27 Dec 2026):** Added a physical contact guard in `step_n` (`x <= 0.2 mm` magnet contact or `x >= 12.2 mm` drop limit) backed by a persistent `sim.contact` flag so both live playback and `Compare 4` halt cleanly and display `CONTACT!` / `STATUS: CONTACT / DROP` without overwrite; suppressed `data1`/`data2` legend artifacts on the Upper/Lower Guard lines (`HandleVisibility = 'off'`); aligned the lower pedestal top at `12.2 + 2r` (`13.64 mm`, gauge axis extended to `15.2 mm`) so the dropped steel sphere rests visibly on the pedestal; and retained `q_acc = 1e-6` as the nominal default with manual adjustment (e.g., `1e-4`) for live disturbance demonstrations.
+- **Final Polish & Physical Contact Guards (27 Dec 2026):** Added a physical contact guard in `step_n` (`x <= 0.2 mm` magnet contact or `x >= 12.2 mm` drop limit) backed by a persistent `sim.contact` flag so both live playback and `Compare 4` halt cleanly and display `CONTACT!` / `STATUS: CONTACT / DROP` without overwrite; suppressed `data1`/`data2` legend artifacts on the Upper/Lower Guard lines (`HandleVisibility = 'off'`); aligned the lower pedestal top at `12.2 + 2r` (`13.64 mm`, gauge axis extended to `15.2 mm`) so the dropped steel sphere rests visibly on the pedestal; and retained `q_acc = 1e-6` as the nominal default with manual adjustment (e.g., `1e-4`) for live disturbance demonstrations.  
+- **No-EKF Fairness & UI Polish Updates (27 Dec 2026):** Aligned `No-EKF` velocity feedback to the shared discrete 1st-order filtered differentiator (\$N \= 500\\text{ s}^{-1}\$, removing access to true plant velocity), added an explicit dual-axis legend (`Current (left)` / `Voltage (right)`) with \$\\pm 24\\text{ V}\$ reference lines in `ax_iv`, adjusted `Upper Guard` label alignment to avoid legend overlap, and guarded `tabs.SelectedTab = t2` with `isvalid` in `run_benchmark`.
 
 ### 9.11 Combined Phased Disturbance \+ AWGN \+ EKF Evaluation & \$q\_{\\mathrm{acc}}\$ Trade-Off Study (22 Dec 2026\)
 
@@ -717,10 +719,10 @@ Prior evaluations tested multi-phase disturbances without sensor noise (Section 
 
 | Controller | Init OS (%) | Init \$T\_s\$ (s) | Step OS (%) | Step \$T\_s\$ (s) | RMSE (mm) | Pulse Peak Err (mm) | IAE (m·s) | Energy (\$\\text{A}^2\\cdot\\text{s}\$) | RMS \$\\Delta V\$ (V) | Current TV (A) | Sat Dur (s) |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
-| PIDF+PI | 34.267 | 0.2927 | 176.57 | 0.4683 | 0.2368 | 0.4342 | 0.001145 | 0.04474 | 1.2552 | 4.5691 | 0.0241 |
-| LQI+PI | 21.829 | 0.2895 | 0.000 | 0.3227 | 0.1021 | 0.0602 | 0.000298 | 0.02171 | 0.9350 | 1.8811 | 0.0144 |
-| SMC+PI | 0.000 | 0.1014 | 0.000 | 0.0910 | 0.0767 | 0.0800 | 0.000205 | 0.02269 | 0.7738 | 1.7646 | 0.0085 |
-| AFSMC+PI | 2.020 | 0.1825 | 1.515 | 0.0823 | 0.0877 | 0.1267 | 0.000338 | 0.02326 | 0.6877 | 1.7195 | 0.0063 |
+| PIDF+PI | 34.254 | 0.29271 | 176.52 | 0.46872 | 0.23675 | 0.43413 | 0.0011453 | 0.044736 | 1.2592 | 4.5691 | 0.024227 |
+| LQI+PI | 21.828 | 0.28948 | 0.000 | 0.32254 | 0.10213 | 0.060227 | 0.0002983 | 0.021708 | 0.93715 | 1.882 | 0.014357 |
+| SMC+PI | 0.000 | 0.10147 | 0.000 | 0.091187 | 0.076666 | 0.0800 | 0.00020479 | 0.022691 | 0.77528 | 1.765 | 0.0085024 |
+| AFSMC+PI | 2.0199 | 0.18228 | 1.5148 | 0.082434 | 0.087729 | 0.1267 | 0.00033806 | 0.02326 | 0.68874 | 1.7196 | 0.0062883 |
 
 **Table 2 — Compact 10.5 s Phased with AWGN (\$10.0\\ \\mu\\text{m}\$) \+ 2-State EKF (\$q\_{\\mathrm{acc}} \= 0.01\\text{ m}^2/\\text{s}^3\$):**
 
@@ -735,16 +737,24 @@ Prior evaluations tested multi-phase disturbances without sensor noise (Section 
 
 | Controller | Init OS (%) | Step OS (%) | Step \$T\_s\$ (s) | RMSE (mm) | Pulse Peak Err (mm) | IAE (m·s) | Energy (\$\\text{A}^2\\cdot\\text{s}\$) | RMS \$\\Delta V\$ (V) | Current TV (A) | Sat Dur (s) | EKF Pos RMSE (\$\\mu\\text{m}\$) | EKF Vel RMSE (mm/s) |
 | :---- | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: | ----: |
-| PIDF+PI | 34.072 | 177.24 | 0.481 | 0.2456 | 0.4979 | 0.001246 | 0.04656 | 2.1267 | 17.603 | 0.034 | 7.763 | 1.919 |
-| LQI+PI | 22.560 | 2.057 | 1.248 | 0.1119 | 0.2034 | 0.000501 | 0.02543 | 2.8494 | 43.609 | 0.028 | 7.772 | 1.946 |
-| SMC+PI | 1.274 | 1.687 | 0.091 | 0.1047 | 0.2738 | 0.000496 | 0.02747 | 2.7787 | 45.060 | 0.009 | 7.719 | 1.923 |
-| AFSMC+PI | 2.605 | 2.482 | 0.332 | 0.1177 | 0.3273 | 0.000630 | 0.02684 | 1.4499 | 21.646 | 0.007 | 7.678 | 1.888 |
+| PIDF+PI | 34.059 | 177.19 | 0.481 | 0.24555 | 0.49787 | 0.0012461 | 0.046559 | 2.1334 | 17.604 | 0.034 | 7.7628 | 1.9193 |
+| LQI+PI | 22.552 | 2.058 | 1.248 | 0.11186 | 0.20342 | 0.00050092 | 0.025437 | 2.8538 | 43.642 | 0.028 | 7.7724 | 1.946 |
+| SMC+PI | 1.2745 | 1.6886 | 0.091 | 0.10471 | 0.27384 | 0.00049584 | 0.027474 | 2.7829 | 45.095 | 0.009 | 7.7192 | 1.9231 |
+| AFSMC+PI | 2.6056 | 2.4816 | 0.332 | 0.11772 | 0.32726 | 0.00062977 | 0.026844 | 1.452 | 21.653 | 0.007 | 7.6783 | 1.8879 |
 
 - **Key Findings on EKF \$q\_{\\mathrm{acc}}\$ Trade-Off:**  
   - **Regulation vs. Disturbance Separation:** In disturbance-free regulation (Section 9.9.3), \$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\\text{ m}^2/\\text{s}^3\$ achieves maximum noise attenuation because the nominal mechanical model matches the plant. Under external force disturbances, however, unmodeled acceleration causes lag at \$q\_{\\mathrm{acc}} \= 1\\times 10^{-6}\$, requiring a higher \$q\_{\\mathrm{acc}}\$ to preserve closed-loop stability.  
   - **Effect of \$q\_{\\mathrm{acc}} \= 0.01\$ vs. \$q\_{\\mathrm{acc}} \= 1\\times 10^{-3}\$:** At \$q\_{\\mathrm{acc}} \= 0.01\\text{ m}^2/\\text{s}^3\$, all four controllers remain stable across all four phases, but the EKF passes \~69% of raw sensor noise (\$\\mathrm{EstPosRMSE} \\approx 6.8\\text{--}6.9\\ \\mu\\text{m}\$), leading to heavy voltage chattering and actuator effort in LQI+PI and SMC+PI (\$\\text{Current TV } 164\\text{--}173\\text{ A}\$, \$\\text{Sat Dur } 0.75\\text{--}0.88\\text{ s}\$). Lowering \$q\_{\\mathrm{acc}}\$ to \$1\\times 10^{-3}\\text{ m}^2/\\text{s}^3\$ maintains full 4-phase stability while cutting Current TV roughly in half (e.g., AFSMC+PI drops from \~\$95\\text{ A}\$ to \~\$47\\text{ A}\$; SMC+PI from \~\$173\\text{ A}\$ to \~\$104\\text{ A}\$; LQI+PI from \~\$164\\text{ A}\$ to \~\$98\\text{ A}\$; PIDF+PI from \~\$37\\text{ A}\$ to \~\$26\\text{ A}\$) and noticeably calming voltage ripple.  
   - **Optimal Combined Sweet Spot (\$q\_{\\mathrm{acc}} \= 1\\times 10^{-4}\\text{ m}^2/\\text{s}^3\$):** Reducing \$q\_{\\mathrm{acc}}\$ further to \$1\\times 10^{-4}\\text{ m}^2/\\text{s}^3\$ (saved in `Results/3rd_Order_Quanser/Combined_EKF_Phased/phased_ideal_vs_ekf_q0.0001_10um.mat`) yields the best overall trade-off for simultaneous disturbances and \$10\\ \\mu\\text{m}\$ AWGN. Voltage remains calm near \$V\_0 \= 9.43\\text{ V}\$ with near-ideal saturation durations (\$0.009\\text{ s}\$ for SMC+PI, \$0.007\\text{ s}\$ for AFSMC+PI), while Current TV drops dramatically (AFSMC+PI: \$21.65\\text{ A}\$ with lowest \$\\text{RMS } \\Delta V \= 1.45\\text{ V}\$; LQI+PI: \$43.61\\text{ A}\$; SMC+PI: \$45.06\\text{ A}\$; PIDF+PI: \$17.60\\text{ A}\$). At this setting, SMC+PI achieves the lowest overall RMSE (\$0.1047\\text{ mm}\$) and fastest step settling (\$0.091\\text{ s}\$), LQI+PI achieves the lowest pulse peak error (\$0.2034\\text{ mm}\$), and AFSMC+PI delivers the best balance between low overshoot (\$2.48\\%\$), fast settling (\$0.332\\text{ s}\$), and minimal actuator stress.  
   - **Controller Differentiation Under Combined Noise \+ Disturbance:** AFSMC+PI offers the best overall balance among nonlinear/state-feedback controllers, maintaining fast step settling (\$0.325\\text{ s}\$ vs. \~\$1.25\\text{ s}\$ for LQI+PI and SMC+PI) with much lower Current TV and minimal voltage saturation (\$0.048\\text{ s}\$ at \$q\_{\\mathrm{acc}} \= 0.01\$). PIDF+PI exhibits lower high-frequency chatter (as it relies on its internal filtered derivative rather than noisy EKF velocity) but suffers from large overshoot (\$178\\%\$ step overshoot) and the highest tracking RMSE (\$0.238\\text{ mm}\$). Note that Initial Settling Time under the strict \$\\pm 2\\%\$ band (\$\\pm 20\\ \\mu\\text{m}\$) returns `NaN` at \$10\\ \\mu\\text{m}\$ AWGN due to residual noise excursions around the \$6.0\\text{ mm}\$ setpoint.
+
+### 9.12 Lyapunov Stability Analysis for Cascaded SMC+PI and AFSMC+PI (27 Dec 2026\)
+
+To provide formal theoretical guarantees for the nonlinear outer-loop controllers on the upgraded 3rd-order Quanser MAGLEV plant, Lyapunov stability proofs were formulated under the cascaded time-scale separation framework (inner current-loop bandwidth ω\_ne \= 350 rad/s, ζ\_e \= 0.80, which is 7× faster than the outer sliding-surface bandwidth λ \= 50 s⁻¹) within the unsaturated actuator region (\|V\| \< 24 V, 0 \< I \< 3 A, x \> 0). By singular perturbation arguments, the fast electrical subsystem converges exponentially to I\_cmd, and small transient current-tracking errors are absorbed into the bounded lumped disturbance term δ\_tot(t) in the mechanical dynamics ẍ \= g \- (k / 2m)(I² / x²) \+ δ\_tot(t).
+
+- **Cascaded SMC+PI (Finite-Time Reaching & UUB Stability):** With sliding surface s \= v \+ λ(x \- x\_ref), boundary-layer control law I\_cmd \= √((2 m x² / k)\[g \+ λv \+ η sat(s/φ)\]) (η \= 2.0 m/s², φ \= 1×10⁻² m/s), and lumped uncertainty bound \|δ\_tot(t)\| ≤ D, the closed-loop sliding dynamics become ṡ \= \-η sat(s/φ) \+ δ\_tot(t). Choosing V\_1(s) \= (1/2) s² yields V̇\_1 ≤ \-(η \- D)\|s\| for all \|s\| \> φ. Whenever η \> D, trajectories reach the boundary layer \|s\| ≤ φ in finite time t\_r ≤ (\|s(0)\| \- φ)/(η \- D) and remain inside it, guaranteeing Uniformly Ultimately Bounded (UUB) tracking error with ultimate bound lim sup \|e(t)\| ≤ φ/λ \= 0.2 mm (and exponential convergence e → 0 in the nominal case δ\_tot \= 0).  
+- **Cascaded AFSMC+PI (Lyapunov Adaptation with Projection & UUB Stability):** Representing the lumped uncertainty via the 9-rule 3×3 Gaussian TSK fuzzy basis as δ\_tot(t) \= θ\*ᵀ ξ(x, s) \+ ε(t) with optimal weights θ\* ∈ \[-6, 8\]⁹ and bounded approximation error \|ε(t)\| ≤ ε̄, the outer control law I\_cmd \= √((2 m x² / k)\[g \+ λv \+ θᵀ ξ \+ k\_s sat(s/φ)\]) (k\_s \= 1.0 m/s², Γ \= 1000\) yields ṡ \= θ̃ᵀ ξ \+ ε \- k\_s sat(s/φ), where θ̃ \= θ\* \- θ. Using the projection adaptation law θ̇\_i \= Proj\_{\[-6, 8\]}(Γ s ξ\_i) guarantees both θ(t) ∈ \[-6, 8\]⁹ for all t ≥ 0 (preventing parameter drift) and the projection inequality θ̃ᵀ(s ξ \- (1/Γ) θ̇) ≤ 0\. For the composite Lyapunov candidate V\_2(s, θ̃) \= (1/2) s² \+ (1 / 2Γ) θ̃ᵀ θ̃, taking the time derivative gives V̇\_2 ≤ \-(k\_s \- ε̄)\|s\| for all \|s\| \> φ. Thus, choosing k\_s \> ε̄ guarantees UUB stability of all closed-loop signals (s, e, θ) with half the switching gain of fixed-gain SMC, explaining the substantially lower Current TV and voltage ripple observed in simulation.  
+- **Numerical Corroboration:** The analytical bounds are directly corroborated by the 3rd-order nonlinear validations in Sections 9.7–9.8 (SMC+PI reaching time 0.0277 s with 98.64% in-boundary-layer residency; AFSMC+PI reaching time 0.0379 s with 98.10% in-boundary-layer residency and bounded adaptive weights θ ∈ \[-0.1176, 0.7244\] m/s² well inside \[-6, 8\] m/s²).
 
 ## Appendix A: References
 
@@ -839,7 +849,9 @@ Cascaded SMC+PI Outer Sliding Mode & Inner Current Loop (3rd-Order Quanser MAGLE
   i_cmd = sqrt(max((2*m*x^2/k)*(g + lambda*v + eta*sat(s/phi)), 0)), saturated to [0, 3] A
   kpe = 220.0 V/A, kie = 50531.25 V/(A*s), Kbi = 229.6875 s^-1
 
-  Reaching time = 0.027674 s, In-BL fraction = 98.64 %, Current TV = 0.5467 A
+
+
+  Reaching time = 0.027680 s, In-BL fraction = 98.64 %, Current TV = 0.5468 A
 
 Cascaded AFSMC+PI Outer Adaptive Fuzzy Sliding Mode & Inner Current Loop (3rd-Order Quanser MAGLEV):
   lambda = 50.0 s^-1, k_s = 1.0 m/s^2, phi = 1e-2 m/s, Gamma = 1000
@@ -848,7 +860,9 @@ Cascaded AFSMC+PI Outer Adaptive Fuzzy Sliding Mode & Inner Current Loop (3rd-Or
   i_cmd = sqrt(max((2*m*x^2/k)*(g + lambda*v + delta_hat + k_s*sat(s/phi)), 0)), saturated to [0, 3] A
   kpe = 220.0 V/A, kie = 50531.25 V/(A*s), Kbi = 229.6875 s^-1
 
-  Reaching time = 0.037913 s, In-BL fraction = 98.10 %, Current TV = 0.4826 A, Delta_hat = [0.0000, 0.3569] m/s^2
+
+
+  Reaching time = 0.037931 s, In-BL fraction = 98.10 %, Current TV = 0.4827 A, Delta_hat = [0.0000, 0.3569] m/s^2
 
 
 ```
@@ -865,4 +879,4 @@ AFSMC: lambda = 50, k_s = 1, phi = 1e-4, Gamma = 1000, 9 Gaussian rules, theta i
 
 ---
 
-*End of Project Log — updated on 27 December 2026 to record final 3rd-order GUI contact-guard/geometry refinements and readiness for thesis writing.*
+*End of Project Log — updated on 27 December 2026 to include the final 3rd-order GUI refinements, Lyapunov stability proofs for Cascaded SMC+PI and AFSMC+PI, and the No-EKF fairness audit across `run_noise_4controllers_3rd_order.m`, `run_ekf_comparison_3rd_order.m`, and `maglev_dashboard_gui.m`.*
