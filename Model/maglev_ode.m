@@ -39,7 +39,8 @@ function dx = maglev_ode(t, x, u, params, varargin)
         
         % Electrical dynamics (RL circuit)
         if use_nonlinear_L
-            dx3 = -((R + Rs) / L) * I + (k / L) * (vel / pos^2) * I + (1 / L) * V;
+            L_eff = L + k / pos;
+            dx3 = (-(R + Rs) * I + k * (vel / pos^2) * I + V) / L_eff;
         else
             dx3 = -((R + Rs) / L) * I + (1 / L) * V;
         end

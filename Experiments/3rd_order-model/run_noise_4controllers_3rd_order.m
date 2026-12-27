@@ -308,7 +308,7 @@ function [dX, x_ref_t, ir_sat, v_sat, delta_hat] = noisy_cascade_ode(t, st, cnam
     L_eff = p.L + p.k / pos_true;
     dx    = v_true;
     dv    = p.g - (p.k / (2.0 * p.m)) * (i_coil^2 / pos_true^2);
-    di    = (-(p.R + p.Rs) * i_coil + (p.k / p.L) * (v_true / pos_true^2) * i_coil + v_sat) / L_eff;
+    di    = (-(p.R + p.Rs) * i_coil + (p.k) * (v_true / pos_true^2) * i_coil + v_sat) / L_eff;
 
     dX = [dx; dv; di; d_int_pi; extra_dX(:)];
 end

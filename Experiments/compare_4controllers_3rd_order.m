@@ -368,7 +368,7 @@ function [dX, x_ref_t, ir_sat, v_sat, delta_hat] = four_ctrl_ode(t, st, cname, p
     L_eff = p.L + p.k / pos;
     dx    = v;
     dv    = p.g - (p.k / (2.0 * p.m)) * (i_coil^2 / pos^2) + d_ext;
-    di    = (-(p.R + p.Rs) * i_coil + (p.k / p.L) * (v / pos^2) * i_coil + v_sat) / L_eff;
+    di    = (-(p.R + p.Rs) * i_coil + (p.k) * (v / pos^2) * i_coil + v_sat) / L_eff;
 
     dX = [dx; dv; di; d_int_pi; extra_dX(:)];
 end

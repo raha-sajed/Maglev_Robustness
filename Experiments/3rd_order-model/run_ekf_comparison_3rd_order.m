@@ -8,7 +8,7 @@
 clear; clc; close all;
 
 %% 1. Configuration (Noise Level, Sampling & Plug-and-Play Controller List)
-noise_level = 'gentle';     % 'gentle' (10 um) | 'aggressive' (60 um)
+noise_level = 'aggressive';     % 'gentle' (10 um) | 'aggressive' (60 um)
 rng_seed    = 42;
 T_final     = 6.0;          % [s] Simulation duration
 Ts          = 1e-3;         % [s] Discrete sampling & EKF update interval (1 kHz)
@@ -526,7 +526,7 @@ function [dX, ir_sat, v_sat, delta_hat] = cascade_rhs_fixed_fb(st, cname, ...
     L_eff = p.L + p.k / pos_true;
     dx    = v_true;
     dv    = p.g - (p.k / (2.0 * p.m)) * (i_coil^2 / pos_true^2);
-    di    = (-(p.R + p.Rs) * i_coil + (p.k / p.L) * (v_true / pos_true^2) * i_coil + v_sat) / L_eff;
+    di    = (-(p.R + p.Rs) * i_coil + (p.k) * (v_true / pos_true^2) * i_coil + v_sat) / L_eff;
 
     dX = [dx; dv; di; d_int_pi; extra_dX(:)];
 end

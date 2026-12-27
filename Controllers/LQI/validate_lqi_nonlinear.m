@@ -189,7 +189,7 @@ function [dX, ir_sat, v_sat, delta_i_raw] = cascaded_lqi_ode(~, st, p)
     L_eff = p.L + p.k / pos;
     dx    = v;
     dv    = p.g - (p.k / (2 * p.m)) * (i_coil^2 / pos^2);
-    di    = (-(p.R + p.Rs) * i_coil + (p.k / p.L) * (v / pos^2) * i_coil + v_sat) / L_eff;
+    di    = (-(p.R + p.Rs) * i_coil + (p.k ) * (v / pos^2) * i_coil + v_sat) / L_eff;
 
     dX = [dx; dv; di; dz_pos; d_int_lqi; d_int_pi];
 end
