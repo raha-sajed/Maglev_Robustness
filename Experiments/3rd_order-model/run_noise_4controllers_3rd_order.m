@@ -77,7 +77,7 @@ summary_tbl = table();
 
 for c_idx = 1:numel(ctrl_list)
     cname = ctrl_list{c_idx};
-    X0 = get_initial_state(cname, x_init, v_init, i_init, cfg);
+    X0 = get_initial_state(cname, x_init, v_init, i_init, p, cfg);
 
     [t_out, X_out] = ode45(@(tt, st) noisy_cascade_ode(tt, st, cname, p, cfg, ...
         x_ref_fn, dt_noise, w_x_grid, kpe, kie, Kbi), [0, T_final], X0, opts);
@@ -214,14 +214,17 @@ function [w_x, sigma_m] = generate_position_noise(t_vec, ntype, level, seed)
     end
 end
 
-function X0 = get_initial_state(cname, x_init, v_init, i_init, cfg)
+function X0 = get_initial_state(cname, x_init, v_init, i_init, p, cfg)
+    d_filt0 = x_init - p.x0;
     switch cname
-        case {'PIDF+PI', 'LQI+PI'}
-            X0 = [x_init; v_init; i_init; 0.0; 0.0; 0.0];
+        case 'PIDF+PI'
+            X0 = [x_init; v_init; i_init; 0.0; 0.0; d_filt0];           % 6 
+        case 'LQI+PI'
+            X0 = [x_init; v_init; i_init; 0.0; 0.0; 0.0; d_filt0];      % 7 
         case 'SMC+PI'
-            X0 = [x_init; v_init; i_init; 0.0];
+            X0 = [x_init; v_init; i_init; 0.0; d_filt0];                 % 5 
         case 'AFSMC+PI'
-            X0 = [x_init; v_init; i_init; 0.0; cfg.af.theta_initial(:)];
+            X0 = [x_init; v_init; i_init; 0.0; cfg.af.theta_initial(:); d_filt0]; % 14 
         otherwise
             error('Unknown controller: %s', cname);
     end
@@ -238,27 +241,30 @@ function [dX, x_ref_t, ir_sat, v_sat, delta_hat] = noisy_cascade_ode(t, st, cnam
     pos_true = max(x_true, 1e-5);
     x_ref_t  = x_ref_fn(t);
 
-    % Noisy position measurement fed to outer loop (no estimator yet)
-    % Fast O(1) lookup on uniform sensor sampling grid (1 kHz ZOH)
+    % Noisy position measurement fed to outer loop (standardized filtered derivative for all controllers)
     idx_n = min(max(floor(t / dt_noise) + 1, 1), numel(w_x_grid));
     w_x_t = w_x_grid(idx_n);
-    x_fb      = max(x_true + w_x_t, 1e-5);
-    v_fb      = v_true;
+    x_fb  = max(x_true + w_x_t, 1e-5);
+
+    d_filt     = st(end);
+    dx_meas    = x_fb - p.x0;
+    d_filt_dot = cfg.N_pid * (dx_meas - d_filt);
+    v_fb       = d_filt_dot;   % Standardized filtered velocity estimate for ALL controllers
+
     e_fb      = x_fb - x_ref_t;
     delta_hat = 0.0;
     extra_dX  = [];
 
     switch cname
         case 'PIDF+PI'
-            int_pid    = st(5);
-            d_filt     = st(6);
-            e_pos      = x_ref_t - x_fb;
-            d_filt_dot = cfg.N_pid * (e_pos - d_filt);
-            d_term     = cfg.Kd * cfg.N_pid * (e_pos - d_filt);
-            ir_unsat   = p.i0 + cfg.Kp * e_pos + int_pid + d_term;
-            ir_sat     = min(max(ir_unsat, p.current_min), p.current_max);
-            d_int_pid  = cfg.Ki * e_pos + cfg.Kb_pid * (ir_sat - ir_unsat);
-            extra_dX   = [d_int_pid; d_filt_dot];
+            int_pid   = st(5);
+            e_pos     = x_ref_t - x_fb;
+            % Note: for constant x_ref_t, d/dt(x_ref - x_fb) = -v_fb
+            d_term    = -cfg.Kd * v_fb;
+            ir_unsat  = p.i0 + cfg.Kp * e_pos + int_pid + d_term;
+            ir_sat    = min(max(ir_unsat, p.current_min), p.current_max);
+            d_int_pid = cfg.Ki * e_pos + cfg.Kb_pid * (ir_sat - ir_unsat);
+            extra_dX  = d_int_pid;
 
         case 'LQI+PI'
             z_pos     = st(5);
@@ -310,7 +316,7 @@ function [dX, x_ref_t, ir_sat, v_sat, delta_hat] = noisy_cascade_ode(t, st, cnam
     dv    = p.g - (p.k / (2.0 * p.m)) * (i_coil^2 / pos_true^2);
     di    = (-(p.R + p.Rs) * i_coil + (p.k) * (v_true / pos_true^2) * i_coil + v_sat) / L_eff;
 
-    dX = [dx; dv; di; d_int_pi; extra_dX(:)];
+    dX = [dx; dv; di; d_int_pi; extra_dX(:); d_filt_dot];
 end
 
 function root_dir = find_project_root(start_dir)

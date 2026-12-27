@@ -8,7 +8,7 @@
 clear; clc; close all;
 
 %% 1. Configuration (Noise Level, Sampling & Plug-and-Play Controller List)
-noise_level = 'aggressive';     % 'gentle' (10 um) | 'aggressive' (60 um)
+noise_level = 'gentle';     % 'gentle' (10 um) | 'aggressive' (60 um)
 rng_seed    = 42;
 T_final     = 6.0;          % [s] Simulation duration
 Ts          = 1e-3;         % [s] Discrete sampling & EKF update interval (1 kHz)
@@ -297,6 +297,10 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
 
     i_prev_applied = min(max(i_init, ekf_cfg.i_bounds(1)), ekf_cfg.i_bounds(2));
 
+    N_diff    = cfg.N_pid;
+    alpha_d   = exp(-N_diff * Ts);
+    z_diff_st = y0_meas;
+    v_diff_fb = 0.0;
     for k = 1:N_steps
         t_a     = (k - 1) * Ts;
         t_b     = k * Ts;
@@ -307,7 +311,7 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
             v_fb = ekf_st.x(2);
         else
             x_fb = max(st_curr(1) + w_x_grid(k), 1.5e-3);
-            v_fb = st_curr(2);
+            v_fb = v_diff_fb;   % Shared filtered derivative for all controllers in No_EKF mode
         end
 
         [~, ir_k, v_k, d_k] = cascade_rhs_fixed_fb(st_curr, cname, x_fb, v_fb, ...
@@ -323,6 +327,9 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
         yk = max(st_curr(1) + w_x_grid(k + 1), ekf_cfg.x_floor_m + 1e-6);
         if use_ekf
             ekf_st = ekf_step_local(ekf_st, yk, i_prev_applied, ekf_cfg);
+        else
+            v_diff_fb = N_diff * (yk - z_diff_st);
+            z_diff_st = alpha_d * z_diff_st + (1.0 - alpha_d) * yk;
         end
         i_avg          = 0.5 * (i_start + i_end);
         i_prev_applied = min(max(i_avg, ekf_cfg.i_bounds(1)), ekf_cfg.i_bounds(2));
@@ -346,7 +353,6 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
     if ~use_ekf
         w_x_all   = interp1(t_grid_local(N_steps, Ts), w_x_grid, t_all, 'linear', 'extrap');
         x_hat_all = max(x_true + w_x_all, 1.5e-3);
-        v_hat_all = v_true;
     end
 
     res = struct();
@@ -470,15 +476,13 @@ function [dX, ir_sat, v_sat, delta_hat] = cascade_rhs_fixed_fb(st, cname, ...
 
     switch cname
         case 'PIDF+PI'
-            int_pid    = st(5);
-            d_filt     = st(6);
-            e_pos      = x_ref_val - x_fb_s;
-            d_filt_dot = cfg.N_pid * (e_pos - d_filt);
-            d_term     = cfg.Kd * cfg.N_pid * (e_pos - d_filt);
-            ir_unsat   = p.i0 + cfg.Kp * e_pos + int_pid + d_term;
-            ir_sat     = min(max(ir_unsat, p.current_min), p.current_max);
-            d_int_pid  = cfg.Ki * e_pos + cfg.Kb_pid * (ir_sat - ir_unsat);
-            extra_dX   = [d_int_pid; d_filt_dot];
+            int_pid   = st(5);
+            e_pos     = x_ref_val - x_fb_s;
+            d_term    = -cfg.Kd * v_fb;
+            ir_unsat  = p.i0 + cfg.Kp * e_pos + int_pid + d_term;
+            ir_sat    = min(max(ir_unsat, p.current_min), p.current_max);
+            d_int_pid = cfg.Ki * e_pos + cfg.Kb_pid * (ir_sat - ir_unsat);
+            extra_dX  = [d_int_pid; 0.0];
 
         case 'LQI+PI'
             z_pos     = st(5);

@@ -174,7 +174,7 @@ function app = maglev_dashboard_gui()
     t3 = uitab(tabs, 'Title', 'EKF Comparison');
     t3g = uigridlayout(t3, [2, 2]); t3g.Padding = [6 6 6 6];
     ax_ek_x = uiaxes(t3g); title(ax_ek_x, 'Pos Error: x_hat - x_true (um)'); grid(ax_ek_x, 'on'); ax_ek_x.Toolbar.Visible = 'off';
-    ax_ek_v = uiaxes(t3g); title(ax_ek_v, 'Vel Error: v_hat - v_true (mm/s)'); grid(ax_ek_v, 'on'); ax_ek_v.Toolbar.Visible = 'off';
+    ax_ek_v = uiaxes(t3g); title(ax_ek_v, 'Vel Error: v_hat - v_true (mm/s)','Interpreter', 'none'); grid(ax_ek_v, 'on'); ax_ek_v.Toolbar.Visible = 'off';
     ax_ek_t = uiaxes(t3g); title(ax_ek_t, 'Position: True vs EKF (mm)'); grid(ax_ek_t, 'on'); ax_ek_t.Toolbar.Visible = 'off';
     tbl_cmp = uitable(t3g, 'Data', table()); tbl_cmp.Layout.Row = 2; tbl_cmp.Layout.Column = 2;
 
@@ -348,7 +348,8 @@ function app = maglev_dashboard_gui()
             if use_ekf
                 xfb = sim.ekf_st.x(1); vfb = sim.ekf_st.x(2);
             else
-                xfb = max(sim.st(1) + sim.w_x(k), 1.5e-3); vfb = sim.st(2);
+                xfb = max(sim.st(1) + sim.w_x(k), 1.5e-3);
+                vfb = sim.v_diff_fb;   % Shared filtered derivative (no access to true velocity)
             end
             [~, vk, sk, dk] = step_rhs(sim.st, cur_ctrl, xfb, vfb, xr, de, p, assets);
             [~, Xs] = ode45(@(~,s)step_rhs(s, cur_ctrl, xfb, vfb, xr, de, p, assets), [ta tb], sim.st, opts);
@@ -369,6 +370,11 @@ function app = maglev_dashboard_gui()
             yk = max(sim.st(1) + sim.w_x(k+1), 1.5e-3);
             if use_ekf
                 sim.ekf_st = ekf_step(sim.ekf_st, yk, sim.i_prev, sim.ekf_cfg);
+            else
+                N_diff        = assets.cfg.N_pid;
+                alpha_d       = exp(-N_diff * sim.Ts);
+                sim.v_diff_fb = N_diff * (yk - sim.z_diff);
+                sim.z_diff    = alpha_d * sim.z_diff + (1.0 - alpha_d) * yk;
             end
             sim.i_prev = min(max(0.5*(ist+sim.st(3)), p.current_min), p.current_max);
             sim.k = k;
@@ -378,7 +384,7 @@ function app = maglev_dashboard_gui()
             if use_ekf
                 sim.xh(end+1,1) = sim.ekf_st.x(1); sim.vh(end+1,1) = sim.ekf_st.x(2);
             else
-                sim.xh(end+1,1) = yk; sim.vh(end+1,1) = sim.st(2);
+                sim.xh(end+1,1) = yk; sim.vh(end+1,1) = sim.v_diff_fb;
             end
         end
     end
@@ -443,7 +449,9 @@ function app = maglev_dashboard_gui()
         render_overlay_tabs();
         cur_ctrl = saved_ctrl;
         sync_toggle_styles();
-        tabs.SelectedTab = t2;
+        if isvalid(fig) && isvalid(tabs) && isvalid(t2)
+            tabs.SelectedTab = t2;
+        end
         lbl_top_status.Text = 'DONE';
         append_log('4-controller benchmark completed.');
     end
@@ -476,18 +484,27 @@ function app = maglev_dashboard_gui()
         if use_ekf
             plot(ax_pos, sim.t, 1e3*sim.xh, ':', 'Color', [0.15 0.15 0.15], 'LineWidth', 1.3, 'DisplayName', 'EKF x_hat');
         end
-        yline(ax_pos, 11.5, '--r', 'Upper Guard', 'HandleVisibility', 'off');
-        yline(ax_pos, 1.5, '--r', 'Lower Guard', 'HandleVisibility', 'off');
+        yline(ax_pos, 11.5, '--r', 'Upper Guard', ...
+        'LabelHorizontalAlignment', 'left', 'LabelVerticalAlignment', 'bottom', ...
+        'HandleVisibility', 'off');
+        yline(ax_pos, 1.5, '--r', 'Lower Guard', 'HandleVisibility', 'off', 'LabelHorizontalAlignment', 'left');
         xlim(ax_pos, [0 sim.T_end]); legend(ax_pos, 'Location', 'northeast');
 
         % Tab 1: Current & Voltage (dual axis)
         cla(ax_iv); yyaxis(ax_iv, 'left'); cla(ax_iv);
-        plot(ax_iv, sim.t, sim.i, 'Color', col, 'LineWidth', 1.4);
+        h_i = plot(ax_iv, sim.t, sim.i, 'Color', col, 'LineWidth', 1.4, ...
+            'DisplayName', 'Current (left)');
         ylabel(ax_iv, 'Current (A)'); ylim(ax_iv, [0 3.2]);
-        yyaxis(ax_iv, 'right'); cla(ax_iv);
-        plot(ax_iv, sim.t, sim.vcmd, '--', 'Color', [0.35 0.40 0.48], 'LineWidth', 1.1);
+
+        yyaxis(ax_iv, 'right'); cla(ax_iv); hold(ax_iv, 'on');
+        h_v = plot(ax_iv, sim.t, sim.vcmd, '--', 'Color', [0.35 0.40 0.48], 'LineWidth', 1.1, ...
+            'DisplayName', 'Voltage (right)');
+        yline(ax_iv,  p.voltage_max, ':', 'Color', [0.82 0.20 0.18], 'HandleVisibility', 'off');
+        yline(ax_iv,  p.voltage_min, ':', 'Color', [0.25 0.28 0.34], 'HandleVisibility', 'off');
         ylabel(ax_iv, 'Voltage (V)'); ylim(ax_iv, [-27 27]);
         xlim(ax_iv, [0 sim.T_end]);
+        legend(ax_iv, [h_i, h_v], {'Current (left)', 'Voltage (right)'}, ...
+            'Location', 'northeast', 'Orientation', 'horizontal');
 
         % Tab 3: EKF
         cla(ax_ek_x); plot(ax_ek_x, sim.t, 1e6*(sim.xh - sim.x), 'Color', col);
@@ -602,10 +619,12 @@ function app = maglev_dashboard_gui()
         st = init_ctrl_state(cur_ctrl, x0, v0, i0, assets.cfg);
         ekf_cfg = struct('Ts',Ts,'m',p.m,'k',p.k,'g',p.g,'sigma',max(sigma_m,1e-9), ...
             'q_acc',ef_qacc.Value,'floor',1e-4,'ib',[p.current_min p.current_max],'P0',diag([(1e-4)^2,0.01^2]));
-        ekf_st = ekf_init(max(x0 + w_x(1), 1.5e-3), v0, ekf_cfg);
+        y0_meas = max(x0 + w_x(1), 1.5e-3);
+        ekf_st = ekf_init(y0_meas, v0, ekf_cfg);
         sim = struct('Ts',Ts,'T_end',T_end,'N',N,'k',0,'t_grid',t_grid,'w_x',w_x, ...
             'ref_offset',0,'pulse_amp',0,'pulse_rem',0,'sine_on',false, ...
             'ekf_cfg',ekf_cfg,'ekf_st',ekf_st,'st',st,'i_prev',i0, ...
+            'z_diff',y0_meas,'v_diff_fb',0.0, ...
             't',0,'x',x0,'v',v0,'i',i0,'xref',6e-3,'vcmd',p.v0, ...
             'xh',ekf_st.x(1),'vh',ekf_st.x(2),'s',0,'dhat',0,'contact',false);
         btn_sine.Text = 'Sine 2Hz: OFF';
@@ -748,10 +767,11 @@ function [dX, v_sat, s_var, dhat] = step_rhs(st, cname, xfb, vfb, xref, dext, p,
 
     switch cname
         case 'PIDF+PI'
-            ep = xref - xfbs; ddot = cfg.N_pid*(ep - st(6));
-            iru = p.i0 + cfg.Kp*ep + st(5) + cfg.Kd*ddot;
+            ep = xref - xfbs;
+            dterm = -cfg.Kd * vfb;
+            iru = p.i0 + cfg.Kp*ep + st(5) + dterm;
             irs = min(max(iru, p.current_min), p.current_max);
-            extra = [cfg.Ki*ep + cfg.Kb_pid*(irs - iru); ddot];
+            extra = [cfg.Ki*ep + cfg.Kb_pid*(irs - iru); 0];
         case 'LQI+PI'
             iru = p.i0 - cfg.K_aug*[xfbs - p.x0; vfb; st(5)] + st(6);
             irs = min(max(iru, p.current_min), p.current_max);
