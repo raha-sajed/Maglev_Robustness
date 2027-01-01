@@ -328,7 +328,7 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
         if use_ekf
             ekf_st = ekf_step_local(ekf_st, yk, i_prev_applied, ekf_cfg);
         else
-            v_diff_fb = N_diff * (yk - z_diff_st);
+            v_diff_fb = ((1.0 - alpha_d) / Ts) * (yk - z_diff_st);
             z_diff_st = alpha_d * z_diff_st + (1.0 - alpha_d) * yk;
         end
         i_avg          = 0.5 * (i_start + i_end);
@@ -351,6 +351,7 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
     T_span = t_all(end) - t_all(1);
 
     if ~use_ekf
+        % In No_EKF mode, controllers use raw noisy position measurements directly (no position filter)
         w_x_all   = interp1(t_grid_local(N_steps, Ts), w_x_grid, t_all, 'linear', 'extrap');
         x_hat_all = max(x_true + w_x_all, 1.5e-3);
     end
@@ -373,9 +374,6 @@ function res = simulate_interval_ode45(cname, use_ekf, N_steps, Ts, w_x_grid, ..
     res.VolSatDur_s    = trapz(t_all, double(abs(v_all) >= p.voltage_max - 1e-4));
     res.EstPosRMSE_um  = 1e6 * sqrt(mean((x_hat_all - x_true).^2));
     res.EstVelRMSE_mms = 1e3 * sqrt(mean((v_hat_all - v_true).^2));
-end
-function val = i_init_or_prev(~, ~, i_end)
-    val = i_end;
 end
 
 function tg = t_grid_local(N_steps, Ts)
@@ -423,8 +421,6 @@ end
 
 function Qd = ekf_van_loan_qd_local(A, dt, q_acc)
     G_diff = [0.0, 0.0; 0.0, q_acc];
-    M_mat  = [-A, G_diff; zeros(2), A.'] * dt;
-    EM     = expm(M_mat);
     % Using standard forward/backward Van Loan block partition
     E_pos  = expm([A, G_diff; zeros(2), -A.'] * dt);
     Qd     = E_pos(1:2, 3:4) * E_pos(1:2, 1:2).';

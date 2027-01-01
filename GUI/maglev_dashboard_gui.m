@@ -173,7 +173,7 @@ function app = maglev_dashboard_gui()
     % Tab 3: EKF Comparison
     t3 = uitab(tabs, 'Title', 'EKF Comparison');
     t3g = uigridlayout(t3, [2, 2]); t3g.Padding = [6 6 6 6];
-    ax_ek_x = uiaxes(t3g); title(ax_ek_x, 'Pos Error: x_hat - x_true (um)'); grid(ax_ek_x, 'on'); ax_ek_x.Toolbar.Visible = 'off';
+    ax_ek_x = uiaxes(t3g); title(ax_ek_x, 'Pos Error: x_hat - x_true (um)','Interpreter', 'none'); grid(ax_ek_x, 'on'); ax_ek_x.Toolbar.Visible = 'off';
     ax_ek_v = uiaxes(t3g); title(ax_ek_v, 'Vel Error: v_hat - v_true (mm/s)','Interpreter', 'none'); grid(ax_ek_v, 'on'); ax_ek_v.Toolbar.Visible = 'off';
     ax_ek_t = uiaxes(t3g); title(ax_ek_t, 'Position: True vs EKF (mm)'); grid(ax_ek_t, 'on'); ax_ek_t.Toolbar.Visible = 'off';
     tbl_cmp = uitable(t3g, 'Data', table()); tbl_cmp.Layout.Row = 2; tbl_cmp.Layout.Column = 2;
@@ -373,7 +373,7 @@ function app = maglev_dashboard_gui()
             else
                 N_diff        = assets.cfg.N_pid;
                 alpha_d       = exp(-N_diff * sim.Ts);
-                sim.v_diff_fb = N_diff * (yk - sim.z_diff);
+                sim.v_diff_fb = ((1.0 - alpha_d) / sim.Ts) * (yk - sim.z_diff);
                 sim.z_diff    = alpha_d * sim.z_diff + (1.0 - alpha_d) * yk;
             end
             sim.i_prev = min(max(0.5*(ist+sim.st(3)), p.current_min), p.current_max);
@@ -567,7 +567,7 @@ function app = maglev_dashboard_gui()
             'FaceColor', [0.78 0.81 0.86], 'EdgeColor', [0.55 0.58 0.64]);
 
         % Steel ball (top surface at y = gap)
-        r = 0.72; th = linspace(0, 2*pi, 48);
+        th = linspace(0, 2*pi, 48);
         fill(ax_gauge, r*cos(th), (gap + r) + r*sin(th), col, ...
             'EdgeColor', [0.1 0.14 0.2], 'LineWidth', 1.2);
 
