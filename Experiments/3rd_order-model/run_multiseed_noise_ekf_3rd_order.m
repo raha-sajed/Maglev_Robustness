@@ -120,6 +120,63 @@ end
 save(fullfile(results_dir, 'multiseed_5seeds_noise_ekf_summary.mat'), 'all_summary', 'seeds');
 writetable(all_summary.gentle,     fullfile(results_dir, 'multiseed_5seeds_gentle_summary.csv'));
 writetable(all_summary.aggressive, fullfile(results_dir, 'multiseed_5seeds_aggressive_summary.csv'));
+%% Save CSV summaries (Git-friendly)
+writetable(all_summary.gentle,     fullfile(results_dir, 'multiseed_5seeds_gentle_summary.csv'));
+writetable(all_summary.aggressive, fullfile(results_dir, 'multiseed_5seeds_aggressive_summary.csv'));
+
+%% Multi-seed Visual Summary (2x2)
+fig_ms = figure('Name', 'Multi-Seed AWGN + EKF Summary (5 Seeds)', ...
+    'Color', 'w', 'Position', [100 80 1180 700]);
+tl_ms = tiledlayout(2, 2, 'TileSpacing', 'loose', 'Padding', 'loose');
+
+cats_ms = categorical(ctrl_list);
+cats_ms = reordercats(cats_ms, ctrl_list);
+
+% 1) Gentle RMSE (mean +/- std)
+ax1 = nexttile(tl_ms);
+tg = all_summary.gentle;
+b1 = bar(ax1, cats_ms, [tg.RMSE_NoEKF_Mean, tg.RMSE_EKF_Mean], 'grouped');
+hold(ax1, 'on');
+add_err_bars(ax1, b1, [tg.RMSE_NoEKF_Std, tg.RMSE_EKF_Std]);
+title(ax1, 'Gentle (10 \mum): Tracking RMSE (Mean \pm Std)');
+ylabel(ax1, 'RMSE (mm)'); legend(ax1, {'No-EKF', 'With-EKF'}, 'Location', 'northwest'); grid(ax1, 'on');
+
+% 2) Aggressive RMSE (mean +/- std)
+ax2 = nexttile(tl_ms);
+ta = all_summary.aggressive;
+b2 = bar(ax2, cats_ms, [ta.RMSE_NoEKF_Mean, ta.RMSE_EKF_Mean], 'grouped');
+hold(ax2, 'on');
+add_err_bars(ax2, b2, [ta.RMSE_NoEKF_Std, ta.RMSE_EKF_Std]);
+title(ax2, 'Aggressive (60 \mum): Tracking RMSE (Mean \pm Std)');
+ylabel(ax2, 'RMSE (mm)'); grid(ax2, 'on');
+
+% 3) Aggressive Current TV
+ax3 = nexttile(tl_ms);
+bar(ax3, cats_ms, [ta.TV_NoEKF_Mean, ta.TV_EKF_Mean], 'grouped');
+title(ax3, 'Aggressive (60 \mum): Current TV (Mean)');
+ylabel(ax3, 'Current TV (A)'); grid(ax3, 'on');
+
+% 4) Pass Rate out of 5 seeds (Aggressive)
+ax4 = nexttile(tl_ms);
+pass_no_num  = cellfun(@(s) str2double(extractBefore(string(s), '/')), ta.Pass_NoEKF);
+pass_ekf_num = cellfun(@(s) str2double(extractBefore(string(s), '/')), ta.Pass_EKF);
+bar(ax4, cats_ms, [pass_no_num, pass_ekf_num], 'grouped');
+ylim(ax4, [0 5.6]); yticks(ax4, 0:5);
+title(ax4, 'Aggressive (60 \mum): Pass Rate (out of 5 Seeds)');
+ylabel(ax4, 'Passed Seeds'); grid(ax4, 'on');
+
+exportgraphics(fig_ms, fullfile(results_dir, 'multiseed_5seeds_summary.png'), 'Resolution', 200);
+
+function add_err_bars(ax, b_handles, err_mat)
+    for j = 1:numel(b_handles)
+        x_pos = b_handles(j).XEndPoints;
+        y_pos = b_handles(j).YEndPoints;
+        e_vec = err_mat(:, j).';
+        valid = isfinite(y_pos) & isfinite(e_vec);
+        errorbar(ax, x_pos(valid), y_pos(valid), e_vec(valid), ...
+            'k.', 'LineWidth', 1.1, 'CapSize', 5, 'HandleVisibility', 'off');
+    end
+end
 
 %% --- Local Simulation Helper (with physical contact guard) ---
 function res = sim_one_run_ms(cname, use_ekf, N_steps, Ts, w_x_grid, ode_opts, p, cfg, ekf_cfg, kpe, kie, Kbi)
