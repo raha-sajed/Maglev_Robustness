@@ -118,6 +118,8 @@ for nl_idx = 1:numel(noise_levels)
 end
 
 save(fullfile(results_dir, 'multiseed_5seeds_noise_ekf_summary.mat'), 'all_summary', 'seeds');
+writetable(all_summary.gentle,     fullfile(results_dir, 'multiseed_5seeds_gentle_summary.csv'));
+writetable(all_summary.aggressive, fullfile(results_dir, 'multiseed_5seeds_aggressive_summary.csv'));
 
 %% --- Local Simulation Helper (with physical contact guard) ---
 function res = sim_one_run_ms(cname, use_ekf, N_steps, Ts, w_x_grid, ode_opts, p, cfg, ekf_cfg, kpe, kie, Kbi)

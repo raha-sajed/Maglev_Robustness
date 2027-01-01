@@ -181,6 +181,9 @@ end
 disp(' ');
 disp('===== PHASED COMPARISON (3RD-ORDER QUANSER MAGLEV) =====');
 disp(summary_rows);
+phased_dir = fullfile(proj_root, 'Results', '3rd_Order_Quanser', 'Phased_10p5s');
+if ~isfolder(phased_dir), mkdir(phased_dir); end
+writetable(summary_rows, fullfile(phased_dir, 'compare_4controllers_3rd_order_summary.csv'));
 
 %% 4. Phased Full-Horizon Plot with Colored Backgrounds
 colors_ctrl = [ ...

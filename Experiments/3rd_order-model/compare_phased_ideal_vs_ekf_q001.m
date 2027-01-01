@@ -211,6 +211,9 @@ out_mat = fullfile(results_dir, sprintf('phased_ideal_vs_ekf_q%.3g_%dum.mat', q_
 save(out_mat, 'sim_ideal', 'sim_ekf', 'tbl_ideal', 'tbl_ekf', 'noise_sigma_um', 'q_acc_ekf', 'rng_seed');
 fprintf('\nSaved comparison results to:\n  %s\n', out_mat);
 
+writetable(tbl_ideal, fullfile(results_dir, 'phased_ideal_baseline_summary.csv'));
+writetable(tbl_ekf,   fullfile(results_dir, sprintf('phased_ekf_q%.3g_%dum_summary.csv', q_acc_ekf, round(noise_sigma_um))));
+
 %% ========================================================================
 %  LOCAL FUNCTIONS
 %  ========================================================================

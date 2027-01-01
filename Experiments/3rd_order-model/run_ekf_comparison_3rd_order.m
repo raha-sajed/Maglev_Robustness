@@ -275,6 +275,7 @@ title('Tracking RMSE (mm)'); ylabel('RMSE (mm)'); grid on;
 
 save(fullfile(results_dir, sprintf('ekf_comparison_%s_4ctrl_selfcontained.mat', noise_level)), ...
     'sim_res', 'comp_tbl', 'sigma_x_m', 'rng_seed', 'ekf_cfg');
+writetable(comp_tbl, fullfile(results_dir, sprintf('ekf_comparison_%s_4ctrl_summary.csv', noise_level)));
 
 %% ========================================================================
 %  SELF-CONTAINED SIMULATION & EMBEDDED 2-STATE EKF LOGIC
